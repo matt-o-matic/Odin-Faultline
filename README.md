@@ -66,6 +66,10 @@ cross organization boundaries; normal artifact access remains tenant-scoped.
 
 ## Broker deployment
 
+To install a new Hub or move an existing one with its users, Devices and
+signed downloads, follow the [Azure migration guide](docs/deployments/azure.md)
+or the [AWS migration guide](docs/deployments/aws.md).
+
 Production mode requires PostgreSQL, one OIDC identity shared by portal and
 mobile, HTTPS public URLs, deployment-managed secrets, and signed agent
 releases. The reference containers live in `deploy/docker`; start with

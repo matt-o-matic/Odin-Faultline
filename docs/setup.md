@@ -41,6 +41,9 @@ release trust and cannot enroll a machine. A new Hub has an empty catalog.
 
 ## 2. Prepare one shared Hub
 
+For a cloud installation, follow the [Azure](deployments/azure.md) or
+[AWS](deployments/aws.md) migration guide before building installers.
+
 Use the [Hub deployment checklist](deployments/hub.md) and
 [operations runbook](operations.md). Configure your own site and accounts
 in a private deployment checkout. The reference profile uses reserved example

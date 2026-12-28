@@ -8,6 +8,10 @@ This procedure does not build, install, sign, notarize, publish, or promote
 Windows, macOS, or Linux Device installers. Device releases are governed by
 [`device-release.md`](device-release.md) and its platform playbooks.
 
+For a fresh cloud VM or a move between hosts, start with the
+[Azure guide](azure.md) or [AWS guide](aws.md). Both use the same
+[Hub installation and migration procedure](cloud-migration.md).
+
 ## Preconditions
 
 1. Follow the repository's mandatory remote-production-safety instructions.
@@ -96,8 +100,8 @@ configure Apache, obtain a public certificate and enable renewal. This
 requests a certificate and accepts the ACME terms.
 
 ```sh
-cd "/opt/faultline/releases/${RELEASE_ID:?}/deploy/ubuntu"
-sudo bash bootstrap.sh --activate-tls --profile odin-production --certbot-email "${CERTBOT_EMAIL:?}"
+sudo bash "/opt/faultline/releases/${RELEASE_ID:?}/deploy/ubuntu/bootstrap.sh" \
+  --activate-tls --profile odin-production --certbot-email "${CERTBOT_EMAIL:?}"
 ```
 
 ## Activate or update
