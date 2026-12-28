@@ -1,0 +1,17 @@
+{
+  "name": "@faultline/platform-crypto-native",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.cjs",
+  "files": [
+    "index.cjs",
+    "binding.gyp",
+    "src",
+    "build/Release/faultline_platform_crypto.node"
+  ],
+  "scripts": {
+    "build": "node-gyp rebuild",
+    "install": "node-gyp rebuild"
+  },
+  "gypfile": true
+}

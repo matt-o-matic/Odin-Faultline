@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "odin-production",
+  "ssh": {
+    "target": "ubuntu@hub.example.com",
+    "user": "ubuntu",
+    "host": "hub.example.com"
+  },
+  "domain": "faultline.example.com",
+  "publicOrigin": "https://faultline.example.com",
+  "initialAdministratorEmail": "admin@example.com",
+  "certificateAccountEmail": "admin@example.com",
+  "database": {
+    "name": "faultline",
+    "role": "faultline"
+  },
+  "paths": {
+    "applicationRoot": "/opt/faultline",
+    "releaseRoot": "/opt/faultline/releases",
+    "stagingRoot": "/opt/faultline/staging",
+    "dataRoot": "/var/lib/faultline",
+    "configurationRoot": "/etc/faultline",
+    "backupRoot": "/var/backups/faultline",
+    "remoteUpdater": "/opt/faultline/bin/update.sh"
+  }
+}

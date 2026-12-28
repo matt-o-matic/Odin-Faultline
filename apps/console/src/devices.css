@@ -1,0 +1,78 @@
+.station-policy-page { min-width: 0; }
+.station-policy-command-bar { min-height: 3.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.station-policy-command-bar .drawer-status { margin: 0; }
+.station-policy-tabs { margin-top: 0.25rem; }
+.station-policy-tab-panel { min-width: 0; padding-top: 1rem; }
+.station-policy-tab-panel > .detail-section { margin-top: 0; }
+.station-policy-tab-panel .check-control { grid-column: 1 / -1; grid-template-columns: 1.1rem minmax(0, 1fr); align-items: start; gap: 0.5rem; }
+.station-policy-tab-panel .check-control input[type="checkbox"] { width: 1.1rem; height: 1.1rem; min-height: 0; margin: 0.1rem 0 0; padding: 0; accent-color: var(--accent); }
+.station-policy-tab-panel .check-control > span { min-width: 0; display: grid; gap: 0.15rem; }
+.station-policy-tab-panel .check-control strong { color: var(--text); }
+.station-policy-tab-panel .check-control small { color: var(--text-subtle); line-height: 1.35; }
+
+/* Developer subtabs mirror the Settings section tabs one level down: a
+   lighter rule and a pill for the active section so the two levels stay
+   visually distinct. */
+.station-policy-subtabs { min-height: 2.75rem; margin-bottom: 1rem; border-bottom: 0.0625rem solid var(--line); display: flex; align-items: flex-end; gap: 0.25rem; overflow-x: auto; scrollbar-width: thin; }
+.station-policy-subtabs button { min-height: 2.5rem; padding: 0 0.75rem; border: 0; border-bottom: 0.125rem solid transparent; background: transparent; color: var(--text-subtle); cursor: pointer; font-size: 0.8125rem; white-space: nowrap; }
+.station-policy-subtabs button:hover { color: var(--text); background: var(--surface-hover); }
+.station-policy-subtabs button.active { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+.station-policy-tab-panel > div[role="tabpanel"][hidden] { display: none; }
+
+.capability-groups { margin-top: 1rem; display: grid; gap: 0.5rem; }
+.capability-group { border: 0.0625rem solid var(--line); border-radius: 0.5rem; overflow: hidden; }
+.capability-group-header { min-height: 2.75rem; padding-right: 0.5rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; background: var(--surface-subtle, transparent); }
+.capability-group-toggle { flex: 1 1 auto; min-width: 0; min-height: 2.75rem; padding: 0 0.75rem; border: 0; background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 0.5rem; text-align: left; }
+.capability-group-toggle strong { font-size: 0.8125rem; }
+.capability-group-toggle small { color: var(--text-subtle); font-size: 0.75rem; }
+.capability-group-actions { flex: 0 0 auto; display: flex; gap: 0.25rem; }
+.capability-group-actions .button { min-height: 1.85rem; padding: 0 0.6rem; font-size: 0.75rem; }
+.capability-group .binding-list { padding: 0.25rem 0.75rem 0.75rem; }
+.capability-group .binding-list[hidden] { display: none; }
+
+.device-queue { margin: 0 0 1rem; border: 0.0625rem solid var(--line); border-radius: 0.5rem; background: var(--surface); }
+.device-queue > summary { min-height: 2.75rem; padding: 0.45rem 0.85rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; cursor: pointer; }
+.device-queue > summary::before { content: "▸"; transition: transform 140ms ease; }
+.device-queue[open] > summary::before { transform: rotate(90deg); }
+.device-queue > summary::-webkit-details-marker, .device-queue > summary::marker { display: none; content: ""; }
+.device-queue > summary strong { font-size: 0.875rem; }
+.device-queue-counts { color: var(--text-subtle); font-size: 0.8125rem; }
+.device-queue .form-error { margin: 0; padding: 0 0.85rem 0.75rem; display: flex; align-items: center; gap: 0.75rem; }
+.device-queue-group { border-top: 0.0625rem solid var(--line-soft); }
+.device-queue-group h3 { margin: 0; padding: 0.6rem 0.85rem 0.25rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; font-size: 0.8125rem; font-weight: 630; }
+.device-queue-list { margin: 0; padding: 0 0.5rem 0.5rem; list-style: none; display: grid; gap: 0.125rem; }
+/* Device list: the Queue column sits between Services and State. Services
+   hides at mid widths; below 40rem rows become cards (styles.css). */
+.device-queue-cell { color: var(--text-subtle); font-size: 0.8125rem; }
+.device-queue-cell.busy { color: var(--text); font-weight: 600; }
+@media (min-width: 40.0625rem) {
+  .device-grid { grid-template-columns: minmax(11rem, 1fr) 8rem 10rem 7rem 7rem; }
+}
+@media (min-width: 40.0625rem) and (max-width: 64rem) {
+  .device-grid { grid-template-columns: minmax(10rem, 1fr) 9rem 6.5rem 6.5rem; }
+  .device-grid > :nth-child(2) { display: none; }
+}
+@media (min-width: 40.0625rem) and (max-width: 52rem) {
+  .device-grid { grid-template-columns: minmax(8.5rem, 1fr) 7.5rem 6rem 6rem; }
+}
+@media (max-width: 40rem) {
+  .data-row.device-grid > .device-queue-cell { display: block; grid-column: 1; font-size: 0.75rem; }
+}
+.device-queue-item a { min-height: 2.75rem; padding: 0.4rem 0.5rem; border-radius: 0.35rem; display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: center; gap: 0.75rem; color: var(--text); text-decoration: none; }
+.device-queue-item a > .status { justify-self: start; }
+.device-queue-item a:hover, .device-queue-item a:focus-visible { background: var(--surface-hover); }
+.device-queue-item a > span { min-width: 0; display: grid; gap: 0.1rem; }
+.device-queue-item strong { overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.device-queue-item small { color: var(--text-subtle); font-size: 0.75rem; }
+.device-queue-more { margin: 0; padding: 0 0.85rem 0.75rem; color: var(--text-subtle); font-size: 0.75rem; }
+
+@media (max-width: 720px) {
+  .station-policy-command-bar { align-items: stretch; flex-direction: column; }
+  .station-policy-command-bar .button { align-self: flex-end; }
+  .station-policy-tabs button { flex: 1 1 0; min-width: 5.25rem; padding-inline: 0.4rem; }
+  .station-policy-subtabs button { flex: 1 1 auto; min-width: 5.5rem; padding-inline: 0.4rem; }
+  .capability-group-header { align-items: stretch; flex-direction: column; }
+  .capability-group-actions { padding: 0 0.75rem 0.5rem; }
+  .device-queue-item a { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
+  .device-queue-item strong { white-space: normal; }
+}

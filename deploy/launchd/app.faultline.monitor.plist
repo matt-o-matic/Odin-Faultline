@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>app.faultline.monitor</string>
+  <key>ProgramArguments</key><array><string>/usr/local/bin/node</string><string>/Library/Application Support/Faultline/agent-host.js</string></array>
+  <key>WorkingDirectory</key><string>/Library/Application Support/Faultline/monitor-data</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>FAULTLINE_AGENT_TYPE</key><string>monitor</string>
+    <key>FAULTLINE_AGENT_INSTALL_ROOT</key><string>/Library/Application Support/Faultline/monitor</string>
+    <key>FAULTLINE_AGENT_HEALTH_URL</key><string>http://127.0.0.1:9682/health</string>
+  </dict>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/Library/Logs/Faultline/monitor.log</string>
+  <key>StandardErrorPath</key><string>/Library/Logs/Faultline/monitor-error.log</string>
+</dict></plist>

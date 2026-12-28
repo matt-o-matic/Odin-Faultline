@@ -1,0 +1,13 @@
+.sort-heading { min-height: 2.75rem; margin-left: -0.35rem; padding: 0 0.35rem; border: 0; border-radius: 0.25rem; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; }
+.sort-heading svg { flex: 0 0 auto; opacity: 0.45; }
+.sort-heading:hover { color: var(--text); background: var(--surface-hover); }
+.sort-heading:hover svg, .sort-heading.active svg { opacity: 1; }
+.sort-heading.active { color: var(--text); }
+.sort-heading:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.0625rem; }
+/* Column options can be long: the closed select truncates, and a toolbar
+   holding one wraps instead of overflowing on mid-width screens. */
+.sort-select select { max-width: 10rem; text-overflow: ellipsis; }
+.toolbar:has(.sort-select) { flex-wrap: wrap; }
+@media (min-width: 40.0625rem) {
+  .sort-select-narrow { display: none; }
+}

@@ -1,0 +1,18 @@
+.incident-pr-refresh { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; max-width: 100%; }
+.incident-pr-refresh > [role="status"], .incident-pr-refresh > [role="alert"] { flex-basis: 100%; font-size: 0.875rem; }
+
+.pr-babysitting-controls { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.pr-babysitting-control { display: inline-flex; border-radius: 0.375rem; }
+.pr-babysitting-checkbox { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; cursor: pointer; }
+.pr-babysitting-checkbox input { width: 1rem; height: 1rem; accent-color: var(--accent); }
+.pr-babysitting-control .icon-only, .pr-reviews-clear { min-width: 2.75rem; min-height: 2.75rem; }
+.pr-babysitting-control [aria-pressed="true"] { color: var(--success); border-color: currentColor; }
+.pr-reviews-clear { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; color: var(--success); }
+.pr-babysitting-control:focus-visible, .pr-reviews-clear:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.125rem; }
+
+.incident-status-cell .incident-list-pr { display: flex; align-items: center; gap: 0.125rem; }
+.incident-list-pr > a { white-space: nowrap; }
+.incident-list-pr .pr-babysitting-controls { position: relative; z-index: 1; gap: 0; flex-wrap: nowrap; }
+.incident-list-pr .pr-babysitting-control .button { padding: 0; border-color: transparent; background: transparent; }
+.incident-list-pr .pr-babysitting-control button[aria-pressed="true"] { color: var(--success); }
+.incident-list-pr svg { width: 0.875rem; height: 0.875rem; }

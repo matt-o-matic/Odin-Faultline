@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>app.faultline.developer</string>
+  <!-- The installer replaces USERNAME and installs this as a per-user LaunchAgent. -->
+  <key>ProgramArguments</key><array><string>/Users/USERNAME/Library/Application Support/Faultline/developer/node</string><string>/Users/USERNAME/Library/Application Support/Faultline/developer/agent-host.js</string></array>
+  <key>WorkingDirectory</key><string>/Users/USERNAME/Library/Application Support/Faultline/developer-data</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>FAULTLINE_AGENT_TYPE</key><string>developer</string>
+    <key>FAULTLINE_AGENT_INSTALL_ROOT</key><string>/Users/USERNAME/Library/Application Support/Faultline/developer</string>
+    <key>FAULTLINE_AGENT_HEALTH_URL</key><string>http://127.0.0.1:9683/health</string>
+  </dict>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/USERNAME/Library/Application Support/Faultline/developer-data/logs/developer.log</string>
+  <key>StandardErrorPath</key><string>/Users/USERNAME/Library/Application Support/Faultline/developer-data/logs/developer-error.log</string>
+</dict></plist>

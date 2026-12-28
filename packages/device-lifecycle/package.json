@@ -1,0 +1,19 @@
+{
+  "name": "@faultline/device-lifecycle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/index.js"
+  },
+  "dependencies": {
+    "@faultline/agent-runtime": "0.1.0",
+    "@faultline/contracts": "0.1.0",
+    "@faultline/installer-core": "0.1.0",
+    "@faultline/local-manager": "0.1.0",
+    "@faultline/platform-crypto": "0.1.0",
+    "@faultline/platform-paths": "0.1.0",
+    "tar": "latest"
+  }
+}

@@ -1,0 +1,92 @@
+[
+  {
+    "model": "GPT 6 Astra",
+    "intelligence": 10,
+    "computer_use": 10,
+    "design": 8,
+    "writing": 7,
+    "judgement": 9,
+    "cost_per_task": 2,
+    "notes": "Excellent intelligence and the best computer use. Expensive; choose it over Opus 5.5 only when a task leans heavily on computer use."
+  },
+  {
+    "model": "GPT-6 Sol",
+    "intelligence": 8,
+    "computer_use": 8,
+    "design": 7,
+    "writing": 6,
+    "judgement": 8,
+    "cost_per_task": 6,
+    "notes": "Strong workhorse model, ideal for all but the hardest problems."
+  },
+  {
+    "model": "GPT-6 Luna",
+    "intelligence": 6,
+    "computer_use": 5,
+    "design": 4,
+    "writing": 3,
+    "judgement": 5,
+    "cost_per_task": 9,
+    "notes": "Exceptionally cheap and exceptionally strong for the price. Fantastic for classification and for minor code edits."
+  },
+  {
+    "model": "GPT-5.6 Sol",
+    "intelligence": 7,
+    "computer_use": 8,
+    "design": 4,
+    "writing": 6,
+    "judgement": 8,
+    "cost_per_task": 4,
+    "notes": "Useful everyday model with strong computer use and judgement. Design is a weak point."
+  },
+  {
+    "model": "GPT-5.6 Luna",
+    "intelligence": 6,
+    "computer_use": 5,
+    "design": 4,
+    "writing": 3,
+    "judgement": 5,
+    "cost_per_task": 8,
+    "notes": "Extremely usable economical option. Writing is weak, and judgement trails Sol."
+  },
+  {
+    "model": "Fable 5.1",
+    "intelligence": 10,
+    "computer_use": 8,
+    "design": 9,
+    "writing": 6,
+    "judgement": 10,
+    "cost_per_task": 1,
+    "notes": "Top design and judgement scores, which Opus 5.5 now nearly matches at a fraction of the cost. Highest cost burden and weaker writing; reserve it for the hardest design-heavy work."
+  },
+  {
+    "model": "Opus 5.5",
+    "intelligence": 10,
+    "computer_use": 9,
+    "design": 9,
+    "writing": 8,
+    "judgement": 10,
+    "cost_per_task": 6,
+    "notes": "Default choice for most work. Exceptional at agentic coding, investigation, and computer use, with judgement on par with Fable and top-tier intelligence. Costs far less per task than Astra or Fable. Prefer it unless a task specifically needs Astra's computer use or Fable's design."
+  },
+  {
+    "model": "Opus 5",
+    "intelligence": 8,
+    "computer_use": 5,
+    "design": 6,
+    "writing": 2,
+    "judgement": 3,
+    "cost_per_task": 3,
+    "notes": "Strong intelligence score, but poor writing and judgement. In my experience, barely usable for real coding."
+  },
+  {
+    "model": "Gemini 3.8 Flash",
+    "intelligence": 9,
+    "computer_use": 6,
+    "design": 4,
+    "writing": 5,
+    "judgement": 2,
+    "cost_per_task": 8,
+    "notes": "High intelligence at an attractive cost. Poor judgement limits its usefulness despite that capability."
+  }
+]

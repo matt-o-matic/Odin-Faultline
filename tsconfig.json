@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "allowJs": false,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": {
+      "@faultline/agent-runtime": ["./packages/agent-runtime/src/index.ts"],
+      "@faultline/contracts": ["./packages/contracts/src/index.ts"],
+      "@faultline/broker-client": ["./packages/broker-client/src/index.ts"],
+      "@faultline/platform-crypto": ["./packages/platform-crypto/src/index.ts"]
+    },
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "ES2023",
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "apps/console/**/*.ts",
+    "apps/console/**/*.tsx",
+    "apps/desktop/**/*.ts",
+    "packages/**/*.ts",
+    "scripts/**/*.ts",
+    "services/**/*.ts",
+    "vite.config.ts"
+  ]
+}

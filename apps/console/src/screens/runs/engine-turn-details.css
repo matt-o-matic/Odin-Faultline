@@ -1,0 +1,70 @@
+.engine-tool-group > summary,
+.engine-turn-details > summary {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.engine-tool-group > summary::-webkit-details-marker,
+.engine-turn-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.engine-tool-group > summary svg,
+.engine-turn-details > summary svg {
+  flex-shrink: 0;
+  transition: transform 120ms ease;
+}
+
+.engine-tool-group[open] > summary svg,
+.engine-turn-details[open] > summary svg {
+  transform: rotate(90deg);
+}
+
+.engine-tool-group > summary:focus-visible,
+.engine-turn-details > summary:focus-visible {
+  outline: 0.125rem solid var(--accent-text);
+  outline-offset: -0.125rem;
+}
+
+.engine-tool-group > .engine-activity-list,
+.engine-turn-details > .engine-activity-list {
+  margin: 0 0 0 0.75rem;
+  border-block: 0;
+  border-left: 0.125rem solid var(--line);
+}
+
+.engine-thread-selector {
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+}
+
+.engine-thread-selector select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  max-width: 24rem;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 40rem) {
+  .codex-task-panel > .section-heading {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .codex-task-panel .engine-heading-actions {
+    min-width: 0;
+    justify-content: start;
+  }
+}

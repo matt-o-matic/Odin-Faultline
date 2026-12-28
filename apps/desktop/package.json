@@ -1,0 +1,31 @@
+{
+  "name": "@faultline/desktop",
+  "version": "0.1.0",
+  "description": "Faultline desktop control portal for broker-managed production incident investigations.",
+  "author": "Matthew Bradford",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "npm run build:main && npm run build:renderer",
+    "build:main": "node build-main.mjs",
+    "build:renderer": "esbuild src/renderer.ts src/index.html src/styles.css src/responsive.css --bundle --platform=browser --format=esm --target=chrome140 --outdir=dist --loader:.html=copy --loader:.css=copy --entry-names=[name]",
+    "dev": "npm run build && electron ."
+  },
+  "devDependencies": {
+    "electron": "43.2.0",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "app.faultline.desktop",
+    "productName": "Faultline",
+    "asar": true,
+    "files": ["dist/**", "icon.ico", "icon.png", "package.json"],
+    "artifactName": "Faultline-Desktop-${version}-${os}-${arch}.${ext}",
+    "directories": { "output": "release" },
+    "win": { "target": ["nsis"], "icon": "icon.ico" },
+    "mac": { "target": ["dmg", "zip"], "icon": "icon.png", "hardenedRuntime": true, "gatekeeperAssess": false, "notarize": true },
+    "linux": { "target": ["AppImage", "deb"], "icon": "icon.png", "category": "Development" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

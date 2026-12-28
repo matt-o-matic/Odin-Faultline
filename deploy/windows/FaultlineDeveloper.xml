@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!-- The installer replaces USER-DOMAIN\\USERNAME and all paths, then imports this as a hidden per-user scheduled task. -->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Runs the Faultline developer station in its owner's interactive account so local engine and SCM logins remain available.</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>USER-DOMAIN\USERNAME</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>USER-DOMAIN\USERNAME</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><StartWhenAvailable>true</StartWhenAvailable><Hidden>true</Hidden><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure></Settings>
+  <Actions Context="Author"><Exec><Command>C:\Users\USERNAME\AppData\Local\Faultline\developer\node.exe</Command><Arguments>&quot;C:\Users\USERNAME\AppData\Local\Faultline\developer\developer-user-host.mjs&quot;</Arguments><WorkingDirectory>C:\Users\USERNAME\AppData\Local\Faultline\developer-data</WorkingDirectory></Exec></Actions>
+</Task>

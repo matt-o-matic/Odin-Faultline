@@ -1,0 +1,238 @@
+name: faultline
+
+services:
+  postgres:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: faultline
+      POSTGRES_USER: faultline
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - /opt/faultline/releases/${FAULTLINE_RELEASE_ID:?FAULTLINE_RELEASE_ID is required}/deploy/ubuntu/postgres/init-identity.sql:/docker-entrypoint-initdb.d/10-faultline-identity.sql:ro
+    networks:
+      - backend
+    # Every probe is a Docker exec that costs the host far more than the
+    # check itself, so steady-state probes are rare. start_interval keeps
+    # startup gating fast; only depends_on and operators read this status.
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=faultline", "--dbname=faultline"]
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 120s
+      start_interval: 1s
+    group_add:
+      - "${FAULTLINE_SERVICE_GID:?FAULTLINE_SERVICE_GID is required}"
+    security_opt:
+      - no-new-privileges:true
+    logging: &bounded-logs
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  identity:
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    restart: unless-stopped
+    entrypoint:
+      - /bin/bash
+      - -ec
+    command:
+      - |
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_bootstrap_password)"
+        export KC_DB_PASSWORD="$$(cat /run/secrets/postgres_password)"
+        exec /opt/keycloak/bin/kc.sh start --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: faultline-bootstrap-admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/faultline_identity
+      KC_DB_USERNAME: faultline
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: https://faultline.example.com/identity
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      KC_HTTP_RELATIVE_PATH: /identity
+      KC_PROXY_HEADERS: xforwarded
+    secrets:
+      - postgres_password
+      - keycloak_bootstrap_password
+    volumes:
+      - type: bind
+        source: /etc/faultline/secrets/keycloak-realm.json
+        target: /opt/keycloak/data/import/faultline-realm.json
+        read_only: true
+      - type: bind
+        source: /opt/faultline/releases/${FAULTLINE_RELEASE_ID:?FAULTLINE_RELEASE_ID is required}/deploy/ubuntu/keycloak-theme/faultline
+        target: /opt/keycloak/themes/faultline
+        read_only: true
+    networks:
+      - backend
+      - edge
+    ports:
+      - "127.0.0.1:9682:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          { printf 'HEAD /health/ready HTTP/1.0\r\n\r\n' >&0; grep -q 'HTTP/1.0 200'; } 0<>/dev/tcp/127.0.0.1/9000
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+      start_interval: 2s
+    group_add:
+      - "${FAULTLINE_SERVICE_GID:?FAULTLINE_SERVICE_GID is required}"
+    security_opt:
+      - no-new-privileges:true
+    logging: *bounded-logs
+
+  broker:
+    image: faultline-broker:${FAULTLINE_RELEASE_ID:?FAULTLINE_RELEASE_ID is required}
+    build:
+      context: /opt/faultline/releases/${FAULTLINE_RELEASE_ID:?FAULTLINE_RELEASE_ID is required}
+      dockerfile: deploy/docker/Dockerfile.broker
+    restart: unless-stopped
+    env_file:
+      - /etc/faultline/runtime.env
+    environment:
+      NODE_ENV: production
+      FAULTLINE_BROKER_HOST: 0.0.0.0
+      FAULTLINE_BROKER_PORT: "9681"
+      FAULTLINE_PROJECT_ROOT: /app
+      FAULTLINE_PUBLIC_PROTOCOL: https
+      FAULTLINE_ARTIFACT_DIR: /app/data/artifacts
+      FAULTLINE_DEVICE_RELEASE_ROOT: /app/data/device-releases
+      DATABASE_URL_FILE: /run/secrets/database_url
+      FAULTLINE_SESSION_SECRET_FILE: /run/secrets/session_secret
+      FAULTLINE_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      FAULTLINE_PAIRING_DISPLAY_SECRET_FILE: /run/secrets/pairing_display_secret
+      FAULTLINE_EMAIL_CLASSIFIER_API_KEY_FILE: /run/secrets/email_classifier_api_key
+      JEV_API_KEY_FILE: /run/secrets/jev_api_key
+      FAULTLINE_EMAIL_CREDENTIAL_KEY_FILE: /run/secrets/email_credential_key
+      FAULTLINE_GMAIL_OAUTH_CLIENT_SECRET_FILE: /run/secrets/gmail_oauth_client_secret
+      FAULTLINE_CLAMD_SOCKET: /run/clamav/clamd.ctl
+    secrets:
+      - database_url
+      - session_secret
+      - oidc_client_secret
+      - pairing_display_secret
+      - email_classifier_api_key
+      - jev_api_key
+      - email_credential_key
+      - gmail_oauth_client_secret
+    volumes:
+      - broker-data:/app/data
+      - /var/lib/faultline/device-releases:/app/data/device-releases:ro
+      - /run/clamav:/run/clamav:ro
+    networks:
+      - backend
+      - edge
+    ports:
+      - "127.0.0.1:9681:9681"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      identity:
+        condition: service_healthy
+    # A bash probe costs a few milliseconds; starting Node costs ~150 ms.
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          { printf 'GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&0; grep -q '^HTTP/1\.[01] 200 '; } 0<>/dev/tcp/127.0.0.1/9681
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+      start_interval: 2s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+    group_add:
+      - "${FAULTLINE_SERVICE_GID:?FAULTLINE_SERVICE_GID is required}"
+    security_opt:
+      - no-new-privileges:true
+    logging: *bounded-logs
+
+  portal:
+    image: faultline-portal:${FAULTLINE_RELEASE_ID:?FAULTLINE_RELEASE_ID is required}
+    build:
+      context: /opt/faultline/releases/${FAULTLINE_RELEASE_ID:?FAULTLINE_RELEASE_ID is required}
+      dockerfile: deploy/docker/Dockerfile.portal
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      FAULTLINE_PORTAL_HOST: 0.0.0.0
+      FAULTLINE_PORTAL_PORT: "9680"
+      FAULTLINE_BROKER_URL: http://broker:9681
+      FAULTLINE_PUBLIC_PROTOCOL: https
+    networks:
+      - edge
+    ports:
+      - "127.0.0.1:9680:9680"
+    depends_on:
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          { printf 'GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&0; grep -q '^HTTP/1\.[01] 200 '; } 0<>/dev/tcp/127.0.0.1/9680
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m
+    security_opt:
+      - no-new-privileges:true
+    logging: *bounded-logs
+
+networks:
+  backend:
+    internal: true
+  edge:
+    driver: bridge
+
+volumes:
+  postgres-data:
+    name: faultline-postgres-data
+  broker-data:
+    name: faultline-broker-data
+
+secrets:
+  postgres_password:
+    file: /etc/faultline/secrets/postgres_password
+  database_url:
+    file: /etc/faultline/secrets/database_url
+  session_secret:
+    file: /etc/faultline/secrets/session_secret
+  oidc_client_secret:
+    file: /etc/faultline/secrets/oidc_client_secret
+  pairing_display_secret:
+    file: /etc/faultline/secrets/pairing_display_secret
+  email_classifier_api_key:
+    file: /etc/faultline/secrets/email_classifier_api_key
+  jev_api_key:
+    file: /etc/faultline/secrets/jev_api_key
+  email_credential_key:
+    file: /etc/faultline/secrets/email_credential_key
+  gmail_oauth_client_secret:
+    file: /etc/faultline/secrets/gmail_oauth_client_secret
+  keycloak_bootstrap_password:
+    file: /etc/faultline/secrets/keycloak_bootstrap_password

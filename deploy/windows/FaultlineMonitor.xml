@@ -1,0 +1,15 @@
+<service>
+  <id>FaultlineMonitor</id>
+  <name>Faultline Monitor Agent</name>
+  <description>Collects configured application telemetry and reports it to the Faultline broker.</description>
+  <executable>%BASE%\node.exe</executable>
+  <arguments>"%BASE%\agent-host.js"</arguments>
+  <workingdirectory>%BASE%\data</workingdirectory>
+  <env name="FAULTLINE_AGENT_TYPE" value="monitor"/>
+  <env name="FAULTLINE_AGENT_INSTALL_ROOT" value="%BASE%\monitor"/>
+  <env name="FAULTLINE_AGENT_HEALTH_URL" value="http://127.0.0.1:9682/health"/>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="5 sec"/>
+  <stoptimeout>2 min</stoptimeout>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>8</keepFiles></log>
+</service>

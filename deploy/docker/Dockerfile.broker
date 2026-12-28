@@ -1,0 +1,20 @@
+FROM node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
+WORKDIR /app
+COPY package.json package-lock.json tsconfig.json ./
+COPY packages ./packages
+COPY services/broker ./services/broker
+RUN npm ci --ignore-scripts \
+    && npm run build -w @faultline/broker \
+    && npm prune --omit=dev --ignore-scripts
+
+FROM node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+ENV NODE_ENV=production FAULTLINE_BROKER_HOST=0.0.0.0 FAULTLINE_BROKER_PORT=9681
+WORKDIR /app
+COPY --from=build /app/package.json /app/package-lock.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/services/broker/dist ./services/broker/dist
+COPY config/model-rankings.json ./config/model-rankings.json
+RUN mkdir -p /app/data/artifacts /app/data/releases /app/data/device-releases && chown -R node:node /app/data
+USER node
+EXPOSE 9681
+CMD ["node", "services/broker/dist/index.js"]

@@ -1,0 +1,16 @@
+{
+  "repositories": [
+    {
+      "slug": "example/acme-api",
+      "defaultBranch": "main",
+      "localPath": "D:/src/acme-api",
+      "testCommands": [["npm", "ci"], ["npm", "test"]],
+      "setupDocs": ["AGENTS.md", "code-thing.md", "README.md", "CONTRIBUTING.md"],
+      "associations": {
+        "services": ["acme-api"],
+        "processes": ["acme-api"],
+        "logPaths": []
+      }
+    }
+  ]
+}

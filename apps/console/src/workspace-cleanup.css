@@ -1,0 +1,110 @@
+.run-selection-heading,
+.run-selection-row {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+}
+
+.run-selection-heading .list-heading,
+.run-selection-row > .data-row {
+  min-width: 0;
+}
+
+.run-selection-row.is-selected { background: var(--surface-active); }
+
+.workspace-cleanup-failures {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.workspace-cleanup-failures ul {
+  padding-left: 1rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+}
+
+.workspace-cleanup-choices {
+  border: 0;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  min-width: 0;
+}
+
+.workspace-cleanup-choices legend {
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.workspace-cleanup-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.workspace-cleanup-option input {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.workspace-cleanup-option small {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-subtle);
+}
+
+.workspace-cleanup-option input:focus-visible {
+  outline: 0.125rem solid var(--focus);
+  outline-offset: 0.15rem;
+}
+
+@media (max-width: 40rem) {
+  .run-selection-heading { min-height: 2.75rem; align-items: center; }
+  .run-selection-heading .mobile-selection-label {
+    display: inline;
+    color: var(--text-subtle);
+    font-size: 0.75rem;
+  }
+}
+
+.run-grid { grid-template-columns: minmax(12rem, 1.5fr) minmax(8rem, 0.8fr) 8rem minmax(10rem, 1fr) 5rem minmax(7rem, 0.7fr); }
+.run-grid > .run-status-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
+.run-worktree-cell, .run-activity-cell { display: grid; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
+.run-worktree-cell small, .run-activity-cell small { font-size: 0.75rem; color: var(--text-subtle); white-space: normal; }
+.workspace-cleanup-results { min-width: 0; }
+.cleanup-results-trigger { margin-bottom: 0.75rem; }
+.workspace-cleanup-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.workspace-cleanup-summary p { display: grid; gap: 0.25rem; margin: 0; }
+.workspace-cleanup-summary span { font-size: 0.8125rem; }
+.workspace-cleanup-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.workspace-cleanup-results ul { list-style: none; margin: 0.75rem 0 0; padding: 0; max-height: 20rem; overflow-y: auto; }
+.workspace-cleanup-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25rem 0.75rem; padding: 0.75rem 0; border-top: 0.0625rem solid var(--line); overflow-wrap: anywhere; }
+.workspace-cleanup-status { display: flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--text-subtle); }
+.workspace-cleanup-status:focus-visible { outline: 0.125rem solid var(--focus); outline-offset: 0.125rem; border-radius: 0.25rem; }
+.workspace-cleanup-status.is-deleted, .workspace-cleanup-status.is-missing { color: var(--success); }
+.workspace-cleanup-status.is-failed { color: var(--danger); }
+.workspace-cleanup-error { grid-column: 1 / -1; }
+.workspace-cleanup-results small { font-size: 0.75rem; color: var(--text-subtle); }
+@media (max-width: 72rem) {
+  .run-grid { grid-template-columns: minmax(10rem, 1fr) 7rem minmax(9rem, 1fr) 4.5rem 7rem; }
+  .run-grid > :nth-child(2) { display: none; }
+}
+@media (max-width: 62rem) {
+  .run-grid { grid-template-columns: minmax(7.5rem, 1fr) 6rem minmax(7rem, 1fr) 4rem 6rem; }
+}
+@media (max-width: 48rem) {
+  .run-grid.data-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; }
+  .data-row.run-grid > .run-worktree-cell, .data-row.run-grid > .run-activity-cell { display: grid; }
+  .data-row.run-grid > .run-status-cell { display: flex; grid-column: 1; grid-row: 2; }
+  .run-grid > :first-child { grid-column: 1 / -1; }
+  .run-grid .run-worktree-cell { grid-column: 1; grid-row: 3; }
+  .data-row.run-grid > .run-cost-cell:not(.empty) { display: block; grid-column: 2; grid-row: 3; justify-self: end; }
+  .run-grid .run-activity-cell { grid-column: 2; grid-row: 2; text-align: right; }
+  .run-grid.list-heading { display: none; }
+}

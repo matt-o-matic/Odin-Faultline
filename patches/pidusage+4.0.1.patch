@@ -1,0 +1,38 @@
+diff --git a/node_modules/pidusage/lib/stats.js b/node_modules/pidusage/lib/stats.js
+index e23f208..2c9bfbe 100644
+--- a/node_modules/pidusage/lib/stats.js
++++ b/node_modules/pidusage/lib/stats.js
+@@ -2,7 +2,7 @@
+
+ const fs = require('fs')
+ const os = require('os')
+-const spawn = require('child_process').spawn
++const spawnSync = require('child_process').spawnSync
+
+ const requireMap = {
+   ps: () => require('./ps'),
+@@ -60,19 +60,11 @@ function get (pids, options, callback) {
+     fn = requireMap.ps()
+   }
+   if (platform === 'win') {
+-    // TODO: use https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/where to avoid try/catch
+-    let child;
+-    try {
+-      child = spawn('wmic', function (err) {
+-        if (err) throw new Error(err)
+-      })
+-    } catch (err) {
+-      fn = requireMap.gwmi()
+-    } finally {
+-      if (child) {
+-        child.kill()
+-      }
+-    }
++    const wmic = spawnSync('where.exe', ['wmic.exe'], {
++      windowsHide: true,
++      stdio: 'ignore'
++    })
++    fn = wmic.status === 0 ? requireMap.wmic() : requireMap.gwmi()
+   }
+
+   if (fn === undefined) {

@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: faultline
+      POSTGRES_USER: faultline
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - faultline-postgres:/var/lib/postgresql/data
+    secrets: [postgres_password]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U faultline"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  broker:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.broker
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      FAULTLINE_OIDC_ISSUER: ${FAULTLINE_OIDC_ISSUER}
+      FAULTLINE_OIDC_CLIENT_ID: ${FAULTLINE_OIDC_CLIENT_ID}
+      FAULTLINE_OIDC_MOBILE_CLIENT_ID: ${FAULTLINE_OIDC_MOBILE_CLIENT_ID}
+      FAULTLINE_OIDC_REDIRECT_URI: ${FAULTLINE_OIDC_REDIRECT_URI}
+      FAULTLINE_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      FAULTLINE_SESSION_SECRET_FILE: /run/secrets/session_secret
+      FAULTLINE_PUBLIC_URL: ${FAULTLINE_PUBLIC_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - faultline-broker-data:/app/data
+    secrets: [database_url, oidc_client_secret, session_secret]
+    ports: ["9681:9681"]
+  portal:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.portal
+    environment:
+      FAULTLINE_BROKER_URL: http://broker:9681
+    depends_on: [broker]
+    ports: ["9680:9680"]
+
+volumes:
+  faultline-postgres:
+  faultline-broker-data:
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+  database_url:
+    file: ./secrets/database_url.txt
+  oidc_client_secret:
+    file: ./secrets/oidc_client_secret.txt
+  session_secret:
+    file: ./secrets/session_secret.txt

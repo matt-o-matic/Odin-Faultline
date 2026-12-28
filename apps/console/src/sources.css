@@ -1,0 +1,40 @@
+.source-add-popover {
+  width: min(20rem, calc(100vw - 1rem));
+  padding: 0.35rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface-raised);
+  box-shadow: 0 0.75rem 2rem var(--shadow);
+  display: grid;
+}
+
+.source-add-popover > button {
+  min-height: 3.25rem;
+  padding: 0.55rem 0.65rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--text);
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.55rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.source-add-popover > button:hover,
+.source-add-popover > button:focus-visible {
+  background: var(--surface-hover);
+}
+
+.source-add-popover > button span {
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.source-add-popover > button small {
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+}

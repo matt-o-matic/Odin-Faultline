@@ -1,0 +1,25 @@
+[Unit]
+Description=Faultline monitor agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=faultline
+Group=faultline
+WorkingDirectory=/var/lib/faultline/monitor
+EnvironmentFile=/etc/faultline/monitor.env
+Environment=FAULTLINE_AGENT_TYPE=monitor
+Environment=FAULTLINE_AGENT_INSTALL_ROOT=/opt/faultline/monitor
+Environment=FAULTLINE_AGENT_HEALTH_URL=http://127.0.0.1:9682/health
+ExecStart=/usr/bin/node /opt/faultline/agent-host.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/faultline/monitor /opt/faultline/monitor
+
+[Install]
+WantedBy=multi-user.target

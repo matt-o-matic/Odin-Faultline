@@ -1,0 +1,20 @@
+[Unit]
+Description=Faultline developer-station agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/state/faultline/developer
+EnvironmentFile=%h/.local/state/faultline/developer/service.env
+Environment=FAULTLINE_AGENT_TYPE=developer
+Environment=FAULTLINE_AGENT_INSTALL_ROOT=%h/.local/share/faultline/developer
+Environment=FAULTLINE_AGENT_HEALTH_URL=http://127.0.0.1:9683/health
+ExecStart=%h/.local/share/faultline/developer/node %h/.local/share/faultline/developer/agent-host.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

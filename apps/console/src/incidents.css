@@ -1,0 +1,72 @@
+.incident-row-group { border-bottom: 0.0625rem solid var(--line-soft); }
+.combined-incident-selection { margin: 0; padding-left: 1.5rem; max-height: 12rem; overflow-y: auto; }
+.combined-incident-selection li { padding: 0.25rem 0; overflow-wrap: anywhere; }
+.combined-incident-selection small { display: block; color: var(--text-subtle); }
+.incident-selection-row > .row-selection { align-self: start; }
+.incident-row-group .data-row { border-bottom: 0; }
+.incident-status-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; min-width: 0; }
+.incident-attention-reason { display: block; font-size: 0.75rem; line-height: 1.25; overflow-wrap: anywhere; }
+/* Incident list: Agent and Cost sit between Service and Status. */
+.incident-grid { grid-template-columns: minmax(13rem, 1.5fr) minmax(8rem, 0.7fr) minmax(8.5rem, 0.8fr) 5rem 9rem 6rem 7rem; }
+.incident-agent-cell { min-width: 0; display: grid; gap: 0.2rem; }
+.incident-agent-cell strong { overflow: hidden; font-size: 0.8125rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.incident-agent-cell small { color: var(--text-subtle); font-size: 0.75rem; overflow-wrap: anywhere; }
+.incident-agent-cell.empty { color: var(--text-dim); }
+/* Mid widths: Service hides first, then State, so the Agent and Cost
+   columns always fit. Narrow screens switch rows to cards at 760px. */
+@media (max-width: 80rem) {
+  .incident-grid { grid-template-columns: minmax(9rem, 1.4fr) minmax(6.5rem, 1fr) 4rem minmax(7rem, 0.9fr) 5.5rem 5.5rem; }
+  .incident-grid > :nth-child(2) { display: none; }
+}
+@media (max-width: 62rem) {
+  .list-heading.incident-grid { grid-template-columns: minmax(8.5rem, 1.4fr) minmax(6.5rem, 1fr) 4rem minmax(7rem, 0.9fr) 5.5rem; }
+  .list-heading.incident-grid > :nth-child(6) { display: none; }
+}
+@media (min-width: 761px) and (max-width: 62rem) {
+  .data-row.incident-grid { grid-template-columns: minmax(8.5rem, 1.4fr) minmax(6.5rem, 1fr) 4rem minmax(7rem, 0.9fr) 5.5rem; }
+  .data-row.incident-grid > :nth-child(6) { display: none; }
+}
+.incident-linked-row { position: relative; }
+.incident-open-button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.incident-open-button::after { content: ""; position: absolute; inset: 0; }
+.incident-status-cell a { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.75rem; text-decoration: underline; }
+@media (max-width: 760px) {
+  .data-row.incident-grid { grid-template-columns: minmax(0, 1fr) auto; }
+  .data-row.incident-grid > .incident-status-cell { display: flex; grid-column: 1 / -1; grid-row: 2; }
+  .data-row.incident-grid > .incident-agent-cell { grid-column: 1; grid-row: 3; }
+  .data-row.incident-grid > .incident-cost-cell:not(.empty) { display: block; grid-column: 2; grid-row: 3; justify-self: end; }
+  .data-row.incident-grid > .incident-agent-cell:not(.empty) { display: grid; }
+  .data-row.incident-grid > .incident-agent-cell.empty { display: none; }
+}
+.linked-duplicates { background: var(--surface); }
+.linked-duplicates > summary { min-height: 2.75rem; padding: 0.45rem 1rem 0.45rem 2.4rem; display: flex; align-items: center; color: var(--text-subtle); font-size: 0.75rem; cursor: pointer; }
+.linked-duplicates > summary::before { content: "▸"; margin-right: 0.4rem; transition: transform 140ms ease; }
+.linked-duplicates[open] > summary::before { transform: rotate(90deg); }
+.linked-duplicates > summary::-webkit-details-marker, .linked-duplicates > summary::marker { display: none; content: ""; }
+.linked-duplicates > summary:hover { color: var(--text); }
+.linked-duplicate-message { min-height: 3.5rem; margin: 0; padding: 0.7rem 1rem 0.7rem 2.4rem; border-top: 0.0625rem solid var(--line-soft); color: var(--text-subtle); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; font-size: 0.8125rem; }
+.linked-duplicate-row { padding-left: 2.4rem; border-top: 0.0625rem solid var(--line-soft); }
+.linked-duplicate-pagination { min-height: 3.5rem; padding: 0.45rem 0.75rem 0.45rem 2.4rem; border-top: 0.0625rem solid var(--line-soft); color: var(--text-subtle); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; font-size: 0.75rem; }
+.linked-duplicate-pagination > div { display: flex; align-items: center; gap: 0.5rem; }
+.linked-duplicate-pagination .button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* Sibling incidents split from the same email, and the combined-run summary in the promotion dialog. */
+.incident-sibling-list { list-style: none; margin: 0.75rem 0 0; padding: 0; border-top: 0.0625rem solid var(--line-soft); }
+.incident-sibling-list > li { min-height: 4rem; padding: 0.55rem 0; border-bottom: 0.0625rem solid var(--line-soft); display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
+.incident-sibling-list > li.is-selected { background: var(--surface-active); }
+.incident-sibling-list > li.is-current { color: var(--text-subtle); }
+.incident-sibling-list .row-selection { min-height: 2.75rem; border-bottom: 0; }
+.incident-sibling-copy { min-width: 0; display: grid; gap: 0.2rem; }
+.incident-sibling-copy strong { font-size: 0.8125rem; overflow-wrap: anywhere; }
+.incident-sibling-copy small { color: var(--text-subtle); font-size: 0.75rem; overflow-wrap: anywhere; }
+.incident-sibling-status { display: grid; justify-items: end; gap: 0.3rem; }
+.incident-sibling-bar { margin-top: 0.75rem; }
+.incident-combined-summary { margin: 0.35rem 0 0; padding-left: 1.1rem; font-size: 0.8125rem; }
+.incident-combined-summary li { overflow-wrap: anywhere; }
+@media (max-width: 40rem) {
+  .incident-sibling-list > li { grid-template-columns: 2.25rem minmax(0, 1fr); }
+  .incident-sibling-status { grid-column: 2; justify-items: start; }
+}

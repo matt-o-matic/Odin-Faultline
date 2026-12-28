@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Faultline</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ec5b45' d='M16 2 30 16 16 30 2 16z'/%3E%3Cpath fill='%23151719' d='m16 8 8 8-8 8-8-8z'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./responsive.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="rail" aria-label="Local manager navigation">
+        <div class="brand" aria-label="Faultline">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>Faultline</span>
+        </div>
+        <nav class="nav">
+          <button class="nav-button active" data-view="overview" type="button">
+            <span>Overview</span>
+          </button>
+          <button class="nav-button" data-view="diagnostics" type="button">
+            <span>Diagnostics</span>
+          </button>
+          <button class="nav-button" data-view="logs" type="button">
+            <span>Logs</span>
+          </button>
+          <button class="nav-button" data-view="maintenance" type="button">
+            <span>Maintenance</span>
+          </button>
+        </nav>
+        <div class="rail-footer">
+          <span id="manager-version">Local manager</span>
+          <span id="platform-label"></span>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <p class="context">This machine</p>
+            <h1 id="page-title">Overview</h1>
+          </div>
+          <div class="topbar-actions">
+            <span id="connection-pill" class="status-pill neutral">Loading</span>
+            <button id="theme-button" class="button quiet" type="button">Theme: system</button>
+            <button id="hub-button" class="button secondary" type="button">Open Hub</button>
+          </div>
+        </header>
+
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+        <section id="overview-view" class="view" aria-labelledby="page-title">
+          <div id="overview-loading" class="loading-block">Reading local Device state…</div>
+          <div id="overview-content" hidden>
+            <section class="identity-strip" aria-label="Device identity">
+              <div>
+                <p class="label">Device</p>
+                <h2 id="device-name">—</h2>
+                <p id="device-host" class="muted">—</p>
+              </div>
+              <dl class="identity-facts">
+                <div>
+                  <dt>Enrollment</dt>
+                  <dd id="enrollment-state">—</dd>
+                </div>
+                <div>
+                  <dt>Identity</dt>
+                  <dd id="assurance-state">—</dd>
+                </div>
+                <div>
+                  <dt>Device release</dt>
+                  <dd id="release-state">—</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section class="section-block" aria-labelledby="endpoints-title">
+              <div class="section-heading">
+                <div>
+                  <p class="label">Services</p>
+                  <h2 id="endpoints-title">Installed endpoints</h2>
+                </div>
+                <button id="refresh-button" class="button quiet" type="button">Refresh</button>
+              </div>
+              <div id="endpoint-list" class="endpoint-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="diagnostics-view" class="view" aria-labelledby="page-title" hidden>
+          <div class="section-heading sticky-heading">
+            <div>
+              <p class="label">Read-only checks</p>
+              <h2>Local diagnostics</h2>
+            </div>
+            <button id="doctor-button" class="button primary" type="button">Run diagnostics</button>
+          </div>
+          <p class="section-intro">
+            Checks identity protection, Hub connectivity, managed paths, and endpoint health without changing this machine.
+          </p>
+          <div id="diagnostic-list" class="result-list">
+            <div class="empty-state">
+              <h3>No diagnostic run yet</h3>
+              <p>Run diagnostics to inspect the current local state.</p>
+            </div>
+          </div>
+          <section class="section-block" aria-labelledby="support-bundle-title">
+            <div class="section-heading">
+              <div>
+                <p class="label">Bounded support evidence</p>
+                <h2 id="support-bundle-title">Support bundle</h2>
+              </div>
+              <button id="support-bundle-button" class="button secondary" type="button">
+                Create bundle
+              </button>
+            </div>
+            <p class="section-intro">
+              Creates a credential-redacted JSON artifact from live diagnostics
+              and Faultline-owned logs. Monitored application logs are omitted
+              until the platform redactor is available.
+            </p>
+            <div id="support-bundle-result" class="empty-state compact-empty">
+              <h3>No bundle created in this session</h3>
+              <p>The finished artifact opens in your operating-system file browser.</p>
+            </div>
+          </section>
+          <section class="section-block" aria-labelledby="notification-history-title">
+            <div class="section-heading">
+              <div>
+                <p class="label">Actionable attention only</p>
+                <h2 id="notification-history-title">Local notifications</h2>
+              </div>
+              <button id="notifications-refresh" class="button quiet" type="button">
+                Refresh
+              </button>
+            </div>
+            <div id="notification-list" class="result-list">
+              <div class="empty-state compact-empty">
+                <h3>No local notifications</h3>
+                <p>Routine heartbeats and successful background work do not create alerts.</p>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <section id="logs-view" class="view" aria-labelledby="page-title" hidden>
+          <div class="section-heading sticky-heading">
+            <div>
+              <p class="label">Bounded and redacted</p>
+              <h2>Faultline logs</h2>
+            </div>
+            <div class="inline-controls">
+              <label>
+                <span class="sr-only">Log component</span>
+                <select id="log-component">
+                  <option value="">All components</option>
+                  <option value="manager">Manager</option>
+                  <option value="developer">Developer</option>
+                  <option value="intake">Intake</option>
+                  <option value="updater">Updater</option>
+                  <option value="installer">Installer</option>
+                </select>
+              </label>
+              <button id="logs-button" class="button primary" type="button">Load logs</button>
+            </div>
+          </div>
+          <p class="section-intro">
+            Only known Faultline-owned files are readable. Output is capped at 256 KiB per file and credentials are redacted.
+          </p>
+          <div id="log-list" class="log-list">
+            <div class="empty-state">
+              <h3>No logs loaded</h3>
+              <p>Choose a component or load every available Faultline log.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="maintenance-view" class="view" aria-labelledby="page-title" hidden>
+          <div class="section-heading sticky-heading">
+            <div>
+              <p class="label">Signed fixed operations</p>
+              <h2>Device maintenance</h2>
+            </div>
+            <button id="maintenance-refresh" class="button quiet" type="button">
+              Refresh
+            </button>
+          </div>
+          <p class="section-intro">
+            Repair preserves this Device identity. Updates can only reconcile the
+            release selected by the Hub.
+          </p>
+          <div id="maintenance-actions" class="maintenance-actions">
+            <div class="loading-block">Reading available lifecycle actions…</div>
+          </div>
+          <section class="section-block" aria-labelledby="update-history-title">
+            <div class="section-heading">
+              <div>
+                <p class="label">Release history</p>
+                <h2 id="update-history-title">Recent updates</h2>
+              </div>
+            </div>
+            <div id="update-history" class="result-list"></div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <aside
+      id="endpoint-drawer"
+      class="drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawer-title"
+      hidden
+    >
+      <div class="drawer-backdrop" data-close-drawer></div>
+      <div class="drawer-panel">
+        <header class="drawer-header">
+          <div>
+            <p class="label">Endpoint details</p>
+            <h2 id="drawer-title">Endpoint</h2>
+          </div>
+          <button id="drawer-close" class="button quiet" type="button" aria-label="Close endpoint details">Close</button>
+        </header>
+        <div id="drawer-content" class="drawer-content"></div>
+      </div>
+    </aside>
+
+    <aside
+      id="enrollment-dialog"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="enrollment-dialog-title"
+      hidden
+    >
+      <div class="dialog-backdrop" data-close-enrollment></div>
+      <section class="dialog-panel">
+        <header class="dialog-header">
+          <div>
+            <p class="label">Secure setup</p>
+            <h2 id="enrollment-dialog-title">Enroll this Device</h2>
+          </div>
+          <button
+            id="enrollment-close"
+            class="button quiet compact-button"
+            type="button"
+            aria-label="Close enrollment"
+          >Close</button>
+        </header>
+        <div id="enrollment-body" class="dialog-body" aria-busy="false">
+          <div id="enrollment-loading" class="loading-block">
+            Verifying the signed installer and checking Device identity…
+          </div>
+
+          <div id="enrollment-unavailable" class="enrollment-state" hidden>
+            <div class="security-callout danger-callout">
+              <strong>Enrollment is unavailable</strong>
+              <p id="enrollment-unavailable-detail"></p>
+            </div>
+            <div class="dialog-actions">
+              <button id="enrollment-open-hub" class="button secondary" type="button">
+                Open Hub
+              </button>
+            </div>
+          </div>
+
+          <div id="enrollment-ready" class="enrollment-state" hidden>
+            <dl class="enrollment-facts">
+              <div><dt>Signed release</dt><dd id="enrollment-release">—</dd></div>
+              <div><dt>Device identity</dt><dd id="enrollment-assurance">—</dd></div>
+            </dl>
+            <p id="enrollment-capability-detail" class="section-intro"></p>
+            <form id="enrollment-form">
+              <label id="enrollment-friendly-name-field" class="field">
+                <span>Friendly name</span>
+                <input
+                  id="enrollment-friendly-name"
+                  name="friendlyName"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  required
+                />
+              </label>
+              <label class="field">
+                <span>24-hour pairing key</span>
+                <input
+                  id="enrollment-pairing-key"
+                  name="pairingKey"
+                  type="password"
+                  inputmode="text"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  required
+                />
+              </label>
+              <div id="reduced-assurance-warning" class="security-callout warning-callout" hidden>
+                <strong>This Device cannot provide hardware-bound identity</strong>
+                <p>
+                  Faultline can continue with protected software identity, but this machine is
+                  easier to impersonate if its operating-system credential store is compromised.
+                  Hardware with TPM or Secure Enclave support is strongly recommended.
+                </p>
+                <label class="check-field">
+                  <input id="reduced-assurance-ack" type="checkbox" />
+                  <span>I understand and want to continue with reduced assurance.</span>
+                </label>
+              </div>
+              <p id="enrollment-error" class="field-error" role="alert" hidden></p>
+              <div class="dialog-actions">
+                <button id="enrollment-submit" class="button primary" type="submit">
+                  Enroll Device
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div id="enrollment-resume" class="enrollment-state" hidden>
+            <div class="security-callout neutral-callout">
+              <strong id="enrollment-resume-heading">Protected setup is ready to resume</strong>
+              <p id="enrollment-resume-description">
+                The pairing key was already accepted and is not needed again. Resume the
+                broker-bound transaction or cancel it and remove staged components.
+              </p>
+            </div>
+            <p id="enrollment-resume-detail" class="section-intro"></p>
+            <p id="enrollment-resume-error" class="field-error" role="alert" hidden></p>
+            <div class="dialog-actions split-actions">
+              <button id="enrollment-cancel-setup" class="button danger-button" type="button">
+                Cancel setup
+              </button>
+              <button id="enrollment-resume-button" class="button primary" type="button">
+                Resume setup
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <aside
+      id="removal-dialog"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="removal-dialog-title"
+      hidden
+    >
+      <div class="dialog-backdrop" data-close-removal></div>
+      <section class="dialog-panel compact-dialog">
+        <header class="dialog-header">
+          <div>
+            <p class="label">Emergency local fallback</p>
+            <h2 id="removal-dialog-title">Remove Faultline</h2>
+          </div>
+          <button
+            id="removal-close"
+            class="button quiet compact-button"
+            type="button"
+            aria-label="Close removal"
+          >Close</button>
+        </header>
+        <form id="removal-form" class="dialog-body">
+          <label class="field">
+            <span>Scope</span>
+            <select id="removal-scope"></select>
+          </label>
+          <div class="security-callout warning-callout">
+            <strong>The Hub is the normal removal path</strong>
+            <p>
+              Faultline will first ask the Hub to revoke this Device or endpoint.
+              Local-only cleanup is offered only if the Hub cannot be reached.
+            </p>
+          </div>
+          <label class="check-field">
+            <input id="remove-worktrees" type="checkbox" />
+            <span>Remove Faultline worktrees (main checkouts are never removed)</span>
+          </label>
+          <label class="check-field">
+            <input id="remove-metadata" type="checkbox" checked />
+            <span>Remove other Faultline-owned metadata</span>
+          </label>
+          <div id="offline-removal-warning" class="security-callout danger-callout" hidden>
+            <strong>The Hub did not revoke this installation</strong>
+            <p id="offline-removal-detail"></p>
+          </div>
+          <p id="removal-error" class="field-error" role="alert" hidden></p>
+          <div class="dialog-actions split-actions">
+            <button id="offline-remove-submit" class="button danger-button" type="button" hidden>
+              Remove locally anyway
+            </button>
+            <button id="removal-submit" class="button danger-button" type="submit">
+              Notify Hub and remove
+            </button>
+          </div>
+        </form>
+      </section>
+    </aside>
+
+    <aside
+      id="privilege-narration"
+      class="privilege-narration"
+      aria-live="assertive"
+      aria-atomic="true"
+      hidden
+    ></aside>
+
+    <aside
+      id="privilege-confirmation-dialog"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="privilege-confirmation-title"
+      hidden
+    >
+      <div class="dialog-backdrop"></div>
+      <section class="dialog-panel compact-dialog">
+        <header class="dialog-header">
+          <div>
+            <p class="label">Operating-system authorization</p>
+            <h2 id="privilege-confirmation-title">Administrator permission required</h2>
+          </div>
+        </header>
+        <div class="dialog-body">
+          <div id="privilege-confirmation-content"></div>
+          <div class="dialog-actions split-actions">
+            <button id="privilege-confirmation-cancel" class="button secondary" type="button">
+              Cancel
+            </button>
+            <button id="privilege-confirmation-continue" class="button primary" type="button">
+              Continue
+            </button>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <script src="./renderer.js" type="module"></script>
+  </body>
+</html>

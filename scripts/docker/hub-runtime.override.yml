@@ -1,0 +1,53 @@
+services:
+  postgres:
+    volumes: !override
+      - postgres-data:/var/lib/postgresql/data
+      - ../../deploy/ubuntu/postgres/init-identity.sql:/docker-entrypoint-initdb.d/10-faultline-identity.sql:ro
+
+  identity:
+    volumes: !override
+      - type: bind
+        source: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/keycloak-realm.json
+        target: /opt/keycloak/data/import/faultline-realm.json
+        read_only: true
+    ports: !reset []
+
+  broker:
+    image: faultline-hub-runtime-broker:${FAULTLINE_TEST_SUFFIX:?FAULTLINE_TEST_SUFFIX is required}
+    build:
+      context: ../..
+    env_file: !override
+      - ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/runtime.env
+    ports: !reset []
+
+  portal:
+    image: faultline-hub-runtime-portal:${FAULTLINE_TEST_SUFFIX:?FAULTLINE_TEST_SUFFIX is required}
+    build:
+      context: ../..
+    ports: !reset []
+
+volumes:
+  postgres-data:
+    name: faultline-hub-runtime-postgres-${FAULTLINE_TEST_SUFFIX:?FAULTLINE_TEST_SUFFIX is required}
+  broker-data:
+    name: faultline-hub-runtime-broker-${FAULTLINE_TEST_SUFFIX:?FAULTLINE_TEST_SUFFIX is required}
+
+secrets:
+  postgres_password:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/postgres_password
+  database_url:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/database_url
+  session_secret:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/session_secret
+  oidc_client_secret:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/oidc_client_secret
+  pairing_display_secret:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/pairing_display_secret
+  email_classifier_api_key:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/email_classifier_api_key
+  email_credential_key:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/email_credential_key
+  gmail_oauth_client_secret:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/gmail_oauth_client_secret
+  keycloak_bootstrap_password:
+    file: ${FAULTLINE_TEST_SECRET_DIR:?FAULTLINE_TEST_SECRET_DIR is required}/keycloak_bootstrap_password

@@ -1,0 +1,27 @@
+{
+  "name": "@faultline/broker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts src/reset-tenant-history-cli.ts src/retry-job-cli.ts src/rollback-desired-state-cli.ts src/stage-device-release-cli.ts src/set-station-limits-cli.ts src/backfill-t3-usage-cli.ts src/backfill-t3-follow-ups-cli.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist --entry-names=[name] --sourcemap --external:fastify --external:@fastify/* --external:@aws-sdk/* --external:pg --external:re2-wasm --external:mailparser",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1093.0",
+    "@fastify/cors": "latest",
+    "@fastify/websocket": "^11.3.0",
+    "@faultline/contracts": "*",
+    "fastify": "latest",
+    "jose": "^6.2.4",
+    "jpeg-js": "0.4.4",
+    "mailparser": "^3.9.15",
+    "openid-client": "^6.8.4",
+    "pdfjs-dist": "^6.2.108",
+    "pg": "^8.22.0",
+    "re2-wasm": "^1.0.2",
+    "unzipper": "^0.12.5",
+    "ws": "^8.21.1"
+  }
+}
