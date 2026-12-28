@@ -40,7 +40,7 @@ One broker is the single authority. Everything else — browsers, mobile
 clients, and device endpoints — connects **to** it; the broker never initiates
 connections to devices (commands ride the agent-established WebSocket).
 
-:::mermaid
+```mermaid
 flowchart TB
     subgraph Clients
         Browser["Console SPA<br/>(React, in browser)"]
@@ -99,7 +99,7 @@ flowchart TB
     CLI -->|spawn elevated| Lifecycle
     Desktop -->|HTTPS enrollment| Apache
     CLI -->|HTTPS enrollment| Apache
-:::
+```
 
 Key edge properties:
 
@@ -124,7 +124,7 @@ containers under `/opt/faultline`, deployed by the immutable release pipeline
 (`npm run deploy:hub:production`, playbook in
 [deployments/hub.md](./deployments/hub.md)).
 
-:::mermaid
+```mermaid
 flowchart LR
     subgraph Host["ubuntu@hub.example.com"]
         subgraph ApacheL["Apache (host)"]
@@ -148,7 +148,7 @@ flowchart LR
     B --> VOL
     REL -.->|build context per release| P
     REL -.->|build context per release| B
-:::
+```
 
 Deployment invariants:
 
@@ -216,7 +216,7 @@ Four distinct credential families, deliberately separate:
 
 Portal login sequence:
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant U as Browser
@@ -237,7 +237,7 @@ sequenceDiagram
     BR->>BR: persist PortalSessionRecord (sealed refresh token)
     BR-->>U: Set-Cookie faultline_session (HttpOnly, Strict) + 302 /
     Note over U,BR: subsequent calls: cookie → session lookup →<br/>silent refresh via Keycloak when near expiry
-:::
+```
 
 Production refuses to start without PostgreSQL, OIDC configuration, a session
 secret, and the public URL (`services/broker/src/deployment-mode.ts`); the
@@ -273,7 +273,7 @@ object storage (a local volume in the hosted hub) with retention-bounded
 
 ### 5.2 Core relationships
 
-:::mermaid
+```mermaid
 erDiagram
     INCIDENT ||--o{ TRIAGE_TASK : "incidentId"
     INCIDENT ||--o{ JOB : "incidentId"
@@ -296,11 +296,11 @@ erDiagram
     ENROLLMENT_TRANSACTION |o--o| DEVICE : "completedDeviceId"
     DESIRED_STATE ||--o{ OBSERVED_STATE : "appliedRevisionId"
     TENANT_MEMBERSHIP ||--o{ PORTAL_SESSION : "membershipId"
-:::
+```
 
 ### 5.3 Email intake chain
 
-:::mermaid
+```mermaid
 erDiagram
     EMAIL_ACCOUNT_STATE ||--o{ EMAIL_DELIVERY_RECEIPT : "accountId"
     EMAIL_DELIVERY_RECEIPT ||--o| EMAIL_INTAKE : "receiptId"
@@ -311,7 +311,7 @@ erDiagram
     EMAIL_INTAKE }o--o| EMAIL_CONVERSATION : "conversationId"
     EMAIL_CONVERSATION ||--o{ INCIDENT : "linkedIncidentIds"
     INCIDENT }o--|| EMAIL_INTAKE : "email.intakeId + email.issueId"
-:::
+```
 
 The incident's `email` metadata block is an **immutable snapshot** of the
 classification that created it (intake, issue, category, summary, evidence
@@ -340,7 +340,7 @@ KQL polling (`services/monitor-agent/src/{pm2,file,azure}-monitor.ts`). All
 sources are broker-configured desired state; monitor events can never supply
 repository paths or commands.
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant SRC as PM2 / flat file / App Insights
@@ -366,7 +366,7 @@ sequenceDiagram
         BR-->>M: 202 accepted
         BR--)BR: broadcast incident.created / incident.updated (outbox → SSE)
     end
-:::
+```
 
 ### 6.2 Triage and duplicate classification
 
@@ -377,7 +377,7 @@ Codex adapter with tier-resolved models (nano classification, mini triage,
 duplicate classification); duplicate classification always **fails open** to a
 `unique` verdict.
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant BR as Broker
@@ -406,7 +406,7 @@ sequenceDiagram
         BR->>BR: clusterAssessment recorded
     end
     BR->>BR: promotionReason? (fatal | crash-like | recurrence)<br/>→ ensureJob (quota-gated)
-:::
+```
 
 ### 6.3 Promotion, dispatch, and claim
 
@@ -415,7 +415,7 @@ after triage) or manually from the portal. Dispatch respects station
 eligibility, capacity, policy revision currency, and station pinning for
 follow-ups.
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant C as Console
@@ -438,7 +438,7 @@ sequenceDiagram
     loop while working
         ST->>BR: POST /api/agent/jobs/leases (renewal)
     end
-:::
+```
 
 ### 6.4 Investigation execution (T3), verification, publication
 
@@ -446,7 +446,7 @@ The station runs the engine inside an isolated Git worktree with no provider
 credentials where the platform permits. Every state hop is reported with
 `PATCH /api/agent/jobs/:id` carrying the claim attempt.
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant ST as developer-agent (Worker)
@@ -490,7 +490,7 @@ sequenceDiagram
             BR->>BR: incident resolved / closed
         end
     end
-:::
+```
 
 Job states map to incident state/status centrally
 (`services/broker/src/job-state.ts`): `complete → resolved/closed`,
@@ -509,7 +509,7 @@ attachments are decoded only after a clean antivirus scan.
 (`services/broker/src/email-intake/pipeline.ts`, worker, classifier,
 normalizer; contracts in `packages/contracts/src/email-incident-ingestion.ts`.)
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant MB as Mailbox (IMAP/Gmail/M365)
@@ -545,7 +545,7 @@ sequenceDiagram
         end
         W->>DB: intake.issueIncidentIds updated
     end
-:::
+```
 
 Reprocessing (lookback jobs) and manual reclassification re-run classification
 with `reprocessExisting`; the issue list is rewritten and linked incidents are
@@ -557,7 +557,7 @@ stranded (§5.3).
 Promoting an email incident to an investigation snapshots the evidence
 immutably before any job is queued.
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant C as Console (EmailPromotionDialog)
@@ -576,7 +576,7 @@ sequenceDiagram
     BR->>OS: write EmailLaunchEvidenceSnapshot (immutable,<br/>idempotent per intake+issue)
     BR->>BR: createEmailLaunch → investigation job queued
     BR-->>C: 202 {job, snapshotArtifactId}
-:::
+```
 
 ### 6.7 Device enrollment
 
@@ -584,7 +584,7 @@ Devices carry hardware-bound identities (TPM / Secure Enclave / DPAPI). A
 device has at most two endpoints (intake `mon_*`, developer `dev_*`), each
 mirrored 1:1 into the agents collection.
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant A as Admin (console)
@@ -607,7 +607,7 @@ sequenceDiagram
     D->>BR: POST /api/agent-tokens (device-key proof, nonce)
     BR-->>D: short-lived EdDSA agent JWT
     D->>BR: GET /api/agent/socket (WS, transport v2)
-:::
+```
 
 Decommission mirrors this: a `dcm_*` request (admin-initiated or self-service
 signed by the device key) drives drain → ready_for_revocation → revoked, with
@@ -620,7 +620,7 @@ Device releases are signed, per-platform manifests with rollout rings. The
 policy holds the fleet until the designated canary reports healthy on the new
 version, then promotes the stable ring.
 
-:::mermaid
+```mermaid
 stateDiagram-v2
     [*] --> current
     current --> pending : desired version set<br/>(ring policy)
@@ -638,7 +638,7 @@ stateDiagram-v2
     rolled_back --> current : previous version restored
     downloading --> failed
     failed --> pending : retry
-:::
+```
 
 On the machine, `agent-host` is the OS-managed service: it spawns the agent,
 probes the loopback health endpoint with the internal token, promotes
@@ -648,7 +648,7 @@ trust root and file-sidecar results only.
 
 ### 6.9 Hub deployment
 
-:::mermaid
+```mermaid
 sequenceDiagram
     autonumber
     participant OP as Operator (local checkout)
@@ -666,20 +666,20 @@ sequenceDiagram
     H->>H: retire superseded releases + images<br/>(keep active + rollback, best-effort)
     OP->>H: verify TLS + public origin health
     OP-->>OP: acceptance: commit, WS delivery, DB, stability
-:::
+```
 
 ## 7. Realtime and eventing
 
 Everything user-visible is fan-out from the transactional **outbox**:
 
-:::mermaid
+```mermaid
 flowchart LR
     M["Any store mutation"] -->|same transaction| OB[("outbox rows<br/>collection.created/changed/deleted")]
     OB -->|pg_notify| DL["outbox dispatch loop"]
     DL --> SSE["SSE /api/v1/stream<br/>(console EventSource)"]
     DL --> PUSH["Expo push<br/>(mobile preferences)"]
     OB -.->|"redaction: sensitive collections<br/>marked publish:false"| DL
-:::
+```
 
 - The console subscribes over **SSE**, not WebSocket; Apache disables gzip for
   the stream paths to preserve streaming.
