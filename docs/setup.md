@@ -32,7 +32,8 @@ and run commands, so start with a test repository.
 Open <http://127.0.0.1:9680> and create the local administrator. The broker
 responds at <http://127.0.0.1:9681/health>. Intake and Developer use protected
 loopback endpoints on 9682 and 9683. Optionally run `npm run seed` in a second
-terminal. Stop the stack with Ctrl+C before starting installed services.
+terminal. Follow the [first incident walkthrough](user-guide.md#try-the-console)
+to check the results. Stop the stack with Ctrl+C before starting installed services.
 
 The broker optionally reads a root `.env` file. See [the example](../.env.example).
 Export settings for other processes in the shell that launches npm. Keep all
@@ -213,7 +214,8 @@ Restart each role and verify the same Device reconnects.
   Never put a raw token in the settings file.
 - **Repos** — Map a test repository, its allowed source roots and trusted
   verification commands. Verify checkout discovery or explicitly choose a
-  configured destination. Keep provider writes in dry-run mode.
+  configured destination. Confirm **Publication → Mode → Dry run** on
+  the repository. A live run can create an issue before the PR decision.
 - **Intake** — In **Sources**, map a PM2 log, flat file or Application Insights
   source to the repository and assign the correct Device. Send a new synthetic
   error. Confirm it arrives in **Incidents** and repeated observations group
@@ -232,3 +234,7 @@ If the list is empty, check the Hub, version, architecture and publication
 status. If enrollment stalls, check time synchronization, platform key
 availability, HTTPS certificate trust and WebSocket forwarding. Avoid deleting
 identity files. Use the [operations runbook](operations.md) for recovery.
+
+Next, [test a paired Intake endpoint](administration.md#test-intake-without-starting-an-investigation),
+[inspect a run](user-guide.md#inspect-and-steer-a-run) or
+[diagnose a blocked launch](troubleshooting.md).

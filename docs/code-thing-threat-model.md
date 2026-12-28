@@ -48,7 +48,7 @@ Faultline's highest-risk boundary is the internet-facing, multi-tenant broker be
 
 #### Diagram
 
-:::mermaid
+```mermaid
 flowchart TD
 U["Portal and mobile users"] --> B["Multi tenant broker"]
 IDP["OIDC provider"] --> B
@@ -58,12 +58,12 @@ B --> PG["PostgreSQL"]
 B --> OS["Object storage"]
 LOG["Production log sources"] --> M
 B --> D
-D --> ENG["Codex engine sandbox"]
+D --> ENG["T3 Code and native Codex execution"]
 D --> SCM["GitHub and Jira"]
 CI["Protected release builder"] --> REL["Signed release endpoint"]
 REL --> M
 REL --> D
-:::
+```
 
 ## Assets and security objectives
 

@@ -109,6 +109,12 @@ commands still execute as exact argument arrays rather than shell strings.
 A failed or unbounded shell probe leaves the endpoint available for status and
 repair but disables new developer work.
 
+For the primary T3 investigation route, follow the
+[station setup](setup.md#6-make-the-roles-ready-for-work) and
+[routing guide](../code-thing.md). Lightweight classification uses native
+Codex separately. The following SDK details apply to the native Codex
+investigation adapter.
+
 Codex investigations reuse the existing local ChatGPT login through the
 workspace-pinned Codex SDK and CLI. Confirm it with
 `npm exec -- codex login status`; never configure `OPENAI_API_KEY`, copy
@@ -166,9 +172,11 @@ repository without attempting a write. Set
 `FAULTLINE_GITHUB_TEST_REPOSITORY=owner/repository` to select another
 read-accessible target.
 
-Repository desired state defaults publication to `dry-run`. Live issue and
-pull-request writes occur only after broker policy and the configured approval
-gate authorize them. Each mutation embeds a durable operation marker and
+Repository desired state defaults publication to `dry-run`. Check the
+effective policy in **Repos → Publication**. In live mode an eligible
+investigation can create a tracker issue before engine execution.
+**Ask for approval** gates PR creation and must be selected explicitly.
+Each mutation embeds a durable operation marker and
 reconciles both indexed search and the recent non-indexed API view before a
 retry. Ambiguous markers and an existing unowned pull request on the working
 branch fail closed. The broker-configured base branch is passed explicitly;
@@ -192,13 +200,16 @@ from the manifest. Modified, added, deleted, renamed, and untracked files are
 recorded; untracked file content is included in the patch artifact. Files that
 were already dirty when a same-job worktree resumed are listed separately.
 
-Verification always runs through the station after engine execution. One
-non-UI file uses its matching focused command; multiple files use the full
-suite; any configured or inferred UI-affecting path also requires the
-browser/computer-use command. Each exact argument array, timestamps,
-pass/failure result, and bounded credential-redacted stdout/stderr are stored
-in the detailed verification artifact. A failed command or missing required
-UI command prevents publication even if the engine reported success.
+For initial automatic publication the station runs distinct commands from
+all focused mappings that match any changed path. If none match, it uses
+the full suite or legacy test commands. With no commands it records the
+model's report and can continue. Include UI checks explicitly in the
+[repository policy](administration.md#choose-verification-commands).
+The verification artifact records argument arrays, timestamps, results and
+bounded, credential-redacted output. A failed command stops automatic
+publication. Review audited overrides separately. Open-PR follow-ups can
+update a branch without repeating those checks. Use **Run verification**
+to obtain fresh evidence.
 
 Immediately before each provider write, the worker confirms that the
 repository policy still exactly matches the policy used for the run. A
@@ -766,7 +777,7 @@ attempt receives a conflict response, and the station aborts the obsolete
 local run without reporting false success. The station renews active leases
 every ten seconds against a 45-second broker lease. After reconnect it
 reconciles desired state, checkout state, engine authentication, repository
-catalog, and observed state before polling resumes.
+catalog, and observed state before accepting new work over the socket.
 
 Cancellation has three durable stages: requested by the tenant, accepted by
 the current station attempt, and completed when the worker reports the

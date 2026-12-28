@@ -1,618 +1,531 @@
-# Faultline Architecture
+# Faultline architecture
 
-Faultline is a broker-controlled, multi-tenant **incident-to-resolution fabric**.
-Deployed monitor agents observe production error signals and deliver them to a
-central broker; enrolled developer stations triage incidents, gate duplicates,
-and — when an incident is novel and eligible — drive the operator-managed T3
-Code environment to prepare and verify a fix in an isolated Git worktree.
-Faultline can open tracker issues and pull requests after configured approvals,
-but it never merges.
+Faultline turns observations into incidents, then hands eligible work to a
+Developer station. **The Hub owns the record of work. The station owns the
+checkout and executes the work.** An incident can have several runs, and
+finishing a run can leave its incident open while a pull request awaits merge.
 
-This document describes the runtime topology, identity model, persistence
-model, and the main process flows. File references point at the authoritative
-implementation. The port registry lives in [ports.md](./ports.md); the
-normative product requirements are in
-[broker-controlled-agent-fabric.plan.md](./broker-controlled-agent-fabric.plan.md).
+Use the [user guide](user-guide.md) to work an incident, the
+[administration guide](administration.md) to connect a repository, or the
+[documentation index](README.md) for deployment and recovery.
 
-- [1. System context](#1-system-context)
-- [2. Production deployment topology](#2-production-deployment-topology)
-- [3. Workspace layout](#3-workspace-layout)
-- [4. Identity and authentication](#4-identity-and-authentication)
-- [5. Persistence and data model](#5-persistence-and-data-model)
-- [6. Process flows](#6-process-flows)
-  - [6.1 Telemetry ingestion → incident](#61-telemetry-ingestion--incident)
-  - [6.2 Triage and duplicate classification](#62-triage-and-duplicate-classification)
-  - [6.3 Promotion, dispatch, and claim](#63-promotion-dispatch-and-claim)
-  - [6.4 Investigation execution (T3), verification, publication](#64-investigation-execution-t3-verification-publication)
-  - [6.5 Email intake pipeline](#65-email-intake-pipeline)
-  - [6.6 Email incident promotion](#66-email-incident-promotion)
-  - [6.7 Device enrollment](#67-device-enrollment)
-  - [6.8 Device release rollout and supervised update](#68-device-release-rollout-and-supervised-update)
-  - [6.9 Hub deployment](#69-hub-deployment)
-- [7. Realtime and eventing](#7-realtime-and-eventing)
-- [8. Security posture highlights](#8-security-posture-highlights)
-
----
+- [System context](#1-system-context) · [Deployment](#2-production-deployment-topology) · [Source map](#3-workspace-layout)
+- [Identity](#4-identity-and-authentication) · [Storage](#5-persistence-and-data-model)
+- [Telemetry](#61-telemetry-ingestion) · [Triage](#62-triage-and-duplicate-classification) · [Dispatch](#63-promotion-dispatch-and-claim) · [Investigation and publication](#64-investigation-and-publication)
+- [Email](#65-email-intake-pipeline) · [Evidence](#66-email-incident-promotion) · [Azure DevOps and Odin](#other-hub-sources)
+- [Enrollment](#67-device-enrollment) · [Device updates](#68-device-release-rollout-and-supervised-update) · [Hub releases](#69-hub-deployment)
+- [Event delivery](#7-realtime-and-eventing) · [Trust boundaries](#8-security-posture-highlights) · [Failure and capacity](#9-failure-and-capacity)
 
 ## 1. System context
 
-One broker is the single authority. Everything else — browsers, mobile
-clients, and device endpoints — connects **to** it; the broker never initiates
-connections to devices (commands ride the agent-established WebSocket).
-
-```mermaid
-flowchart TB
-    subgraph Clients
-        Browser["Console SPA<br/>(React, in browser)"]
-        Mobile["Mobile app<br/>(Expo iOS/Android)"]
-        Desktop["Desktop manager<br/>(Electron, local-only UI)"]
-        CLI["agent-cli<br/>(TUI local manager)"]
-    end
-
-    subgraph Hub["Faultline Hub"]
-        Apache["Apache :443<br/>TLS termination + routing"]
-        Portal["portal-host :9680<br/>static console + API proxy"]
-        Broker["broker :9681<br/>authoritative control plane"]
-        Keycloak["Keycloak :9682 (loopback)<br/>OIDC identity /identity"]
-        PG[("PostgreSQL<br/>faultline + faultline_identity")]
-    end
-
-    subgraph Endpoint["Enrolled device (per machine)"]
-        AgentHost["agent-host<br/>supervisor process"]
-        MonitorA["monitor-agent<br/>health :9682 loopback"]
-        DevA["developer-agent<br/>health :9683 loopback"]
-        Lifecycle["lifecycle-runner<br/>privileged one-shot"]
-    end
-
-    subgraph External
-        T3["T3 Code server<br/>(operator-managed)"]
-        SCM["GitHub / Jira /<br/>Azure DevOps"]
-        Mail["IMAP / Gmail /<br/>M365 mailboxes"]
-        AppIns["Azure Application<br/>Insights"]
-        Expo["Expo push service"]
-    end
-
-    Browser -->|HTTPS 443| Apache
-    Mobile -->|HTTPS bearer| Apache
-    Mobile -->|native PKCE| Apache
-    Apache -->|"/*"| Portal
-    Apache -->|"/api/* /releases/*<br/>(WS upgrade)"| Broker
-    Apache -->|"/identity/*"| Keycloak
-    Portal -->|"/api /releases proxy"| Broker
-    Broker --> PG
-    Keycloak --> PG
-    Broker -->|discovery, JWKS,<br/>introspection| Keycloak
-    Broker -->|push| Expo
-    Broker -->|IMAP/OAuth poll| Mail
-
-    AgentHost -->|spawns + health-gates| MonitorA
-    AgentHost -->|spawns + health-gates| DevA
-    MonitorA -->|"HTTPS events, state<br/>WS /api/agent/socket"| Apache
-    DevA -->|"HTTPS claims, artifacts<br/>WS /api/agent/socket"| Apache
-    MonitorA -->|tail| PM2Logs["PM2 / flat logs"]
-    MonitorA -->|KQL poll| AppIns
-    DevA -->|WebSocket| T3
-    DevA -->|git / gh spawn| SCM
-    Desktop -->|loopback health<br/>+ file state| AgentHost
-    CLI -->|loopback health<br/>+ file state| AgentHost
-    Desktop -->|spawn elevated| Lifecycle
-    CLI -->|spawn elevated| Lifecycle
-    Desktop -->|HTTPS enrollment| Apache
-    CLI -->|HTTPS enrollment| Apache
-```
-
-Key edge properties:
-
-| Edge | Mechanism | Notes |
-|---|---|---|
-| Console → broker | same-origin `fetch` + cookie; SSE `/api/v1/stream` | `apps/console/src/api.ts` uses `baseUrl: ""`; portal-host CSP is `connect-src 'self'`, so same-origin proxying is mandatory |
-| Mobile → broker | `Authorization: Bearer` (Keycloak access token) | OIDC config discovered from `/api/mobile/auth/config` |
-| Agents → broker | HTTPS (enrollment, tokens, events, state) + WebSocket `/api/agent/socket` | transport v2; HTTP long-polling removed (`agent-transport-routes.ts`) |
-| Broker → agents | commands leased one-at-a-time over the agent's socket | targeting: agent, device, pool, or group |
-| Developer agent → T3 | HTTP + WebSocket (`services/developer-agent/src/t3-client.ts`) | T3 orchestration protocol 2 only: `/ws?orchestrationProtocol=2&wsTicket=…`, `x-t3-orchestration-protocol: 2` on HTTP reads; thread projection seeded over HTTP and kept current from sequence-cursored domain events |
-| agent-host ↔ agents | spawned child process + loopback `/health` with internal token | no broker traffic from agent-host itself |
-
-> Port note: `9682` is Keycloak **on the hub host** (loopback) and the monitor
-> agent's health port **on endpoint machines**. The two never coexist on one
-> host. Registry: [ports.md](./ports.md), constants in
-> `packages/contracts/src/fabric-core.ts`.
-
-## 2. Production deployment topology
-
-The hosted hub (`https://faultline.example.com`) runs as Docker Compose
-containers under `/opt/faultline`, deployed by the immutable release pipeline
-(`npm run deploy:hub:production`, playbook in
-[deployments/hub.md](./deployments/hub.md)).
+The Hub is the shared service. Its broker authorizes requests, stores
+organization data, decides which work is eligible and dispatches it. A
+Device can run Intake, Developer, or both. Each role connects independently.
+The arrows below show who initiates each connection.
 
 ```mermaid
 flowchart LR
-    subgraph Host["ubuntu@hub.example.com"]
-        subgraph ApacheL["Apache (host)"]
-            A443[":443 TLS<br/>Certbot-managed cert"]
-        end
-        subgraph Compose["docker compose --project-name faultline"]
-            P["faultline-portal-1<br/>faultline-portal:&lt;sha&gt;<br/>127.0.0.1:9680"]
-            B["faultline-broker-1<br/>faultline-broker:&lt;sha&gt;<br/>127.0.0.1:9681"]
-            K["faultline-identity-1<br/>keycloak:26.8.4 (pinned digest)<br/>127.0.0.1:9682"]
-            D[("faultline-postgres-1<br/>postgres:17.12 (pinned digest)<br/>not published")]
-        end
-        REL["/opt/faultline/releases/&lt;sha&gt;<br/>current → active release"]
-        VOL[("faultline-broker-data volume<br/>/app/data/artifacts")]
-    end
-    A443 -->|"/*"| P
-    A443 -->|"/api/* /releases/*"| B
-    A443 -->|"/identity/*"| K
-    P --> B
-    B --> D
-    K --> D
-    B --> VOL
-    REL -.->|build context per release| P
-    REL -.->|build context per release| B
+    Users["Web, mobile and MCP clients"] --> Hub["Hub broker via HTTPS"]
+    Odin["Odin"] --> Hub
+    Intake["Intake"] --> Hub
+    Intake --> Sources["PM2, files and Application Insights"]
+    Dev["Developer"] --> Hub
+    Dev --> Work["Git worktrees and checks"]
+    Dev --> Engine["Codex and T3 Code"]
+    Dev --> Provider["Git host and tracker"]
+    Hub --> HubSources["Mail and Azure DevOps"]
+    Hub --> State["PostgreSQL and artifacts"]
 ```
 
-Deployment invariants:
+An operator can inspect incidents without an available Developer. Intake
+can continue to collect while a station is offline. A new investigation
+needs a compatible station with capacity, a usable repository mapping and
+the current configuration. The Hub does not clone a repository to run a fix.
 
-- **Immutable releases.** Each deploy stages the exact commit under
-  `/opt/faultline/releases/<sha>` and builds `faultline-broker:<sha>` and
-  `faultline-portal:<sha>` on the host from the release's own Dockerfiles
-  (`deploy/docker/Dockerfile.broker`, `Dockerfile.portal`). The compose file is
-  release-owned and promoted atomically; the `current` symlink flips only after
-  loopback health checks pass (`deploy/ubuntu/configure-and-start.sh`).
-- **Third-party images are digest-pinned** (PostgreSQL, Keycloak) and never
-  rebuilt.
-- **Self-cleaning.** A healthy activation retires all release directories and
-  locally built images except the newly active release and the immediately
-  previous one (the rollback boundary). Cleanup runs only after the atomic
-  switch, so a failed activation can never delete its rollback target.
-- **Rollback** is a release switch within the documented database boundary; it
-  never downgrades enrolled devices.
-- TLS issuance is bootstrap-only; routine deploys verify but never rewrite
-  Apache or certificates. Deployment automation never reboots the host.
+| Connection | Protocol and responsibility |
+| --- | --- |
+| Web console | Same-origin HTTP with a session cookie. Server-sent events (SSE) at `/api/v1/stream` signal changes. |
+| Mobile | OIDC bearer token with the broker API. Push notifications point to records that the app must fetch. |
+| [MCP](mcp.md) | OAuth-protected tool calls over HTTP. Each call acts with the user's current access. |
+| Remote Device | Outbound HTTPS for enrollment, configuration, events, claims and results. WebSocket v2 at `/api/agent/socket` delivers leased commands. The retired polling endpoint returns 410 to authenticated clients. |
+| Station to T3 | [T3 client](../services/developer-agent/src/t3-client.ts) uses orchestration protocol 2, HTTP snapshots and a ticketed WebSocket with sequence cursors. |
+| Supervisor to role | The local service starts the role and checks its protected loopback health endpoint. |
+
+## 2. Production deployment topology
+
+The [Ubuntu stack](../deploy/ubuntu/compose.production.yml) places a portal,
+broker, Keycloak and PostgreSQL behind one [Apache virtual host](../deploy/ubuntu/apache/faultline-ssl.conf).
+Keep the API on the same origin as the console. The reference proxy must
+forward WebSocket upgrades and stream SSE without buffering.
+
+```mermaid
+flowchart TD
+    TLS["HTTPS on 443"] --> Proxy["Apache"]
+    Proxy -->|Site| Portal["Portal host 9680"]
+    Proxy -->|API, releases, MCP and OAuth| Broker["Broker 9681"]
+    Proxy -->|Identity| IdP["Keycloak 9682"]
+    Broker --> DB[("PostgreSQL")]
+    IdP --> DB
+    Broker --> Data["Data volume"]
+    Broker --> Catalog["Device releases"]
+    Broker --> Scan["ClamAV socket"]
+```
+
+- `/` serves the compiled console. `/api/`, `/releases/`, `/mcp`, `/oauth/`
+  and OAuth discovery go to the broker. `/identity/` goes to Keycloak.
+  Port 80 serves certificate validation and redirects to HTTPS.
+- The broker mounts persistent data at `/app/data` and reads published files
+  from `/var/lib/faultline/device-releases`. The catalog starts empty.
+  A source checkout contains the builders, not hosted signed installers.
+- On a **Device**, 9682 and 9683 are Intake and Developer loopback ports.
+  Plan separate hosts or bindings to avoid the Hub's 9682 identity listener.
+  See the [port registry](ports.md).
+- The smaller [Docker reference](../deploy/docker/compose.yml) expects an
+  external identity provider. [Local compatibility mode](setup.md#1-try-the-local-stack)
+  instead uses JSON state, local authentication and loopback agents. Its
+  internal endpoints and seed data are for development only.
 
 ## 3. Workspace layout
 
-npm workspaces: `apps/*`, `packages/*`, `services/*`.
+Follow a request from its shared contract into a broker route, then through
+the store or a worker. The console calls the broker even when a Device will
+ultimately carry out the action.
 
-| Workspace | Role |
-|---|---|
-| `services/broker` | Authoritative control plane: store, identity, queues, enrollment, releases, email + Azure DevOps intake, realtime fan-out |
-| `services/portal-host` | Dependency-free static host for the console build + same-origin reverse proxy of `/api` and `/releases` |
-| `services/monitor-agent` | Endpoint intake agent: PM2 / flat-file / Application Insights sources, durable event buffer |
-| `services/developer-agent` | Developer station: triage, duplicate gates, worktrees, T3 execution, verification, publication approvals |
-| `services/agent-host` | Per-endpoint supervisor: spawns the agent, health-gates staged updates, promotes or rolls back |
-| `services/lifecycle-runner` | Privileged one-shot executor for signed install/update/removal plans (no network; file-sidecar output) |
-| `apps/console` | React SPA (incidents, runs, approvals, devices, repos, settings); built assets consumed by portal-host |
-| `apps/desktop` | Electron **local device manager** (enrollment, repair, removal); opens the hub in the system browser, never embeds it |
-| `apps/mobile` | Expo control client; same Keycloak identity as the portal, push notifications via Expo |
-| `apps/agent-cli` | TUI local manager shipped inside the device release (enroll, doctor, update, emergency removal) |
-| `packages/contracts` | Zod schemas and shared types — the single source of truth for every record shape and protocol payload |
-| `packages/agent-runtime`, `broker-client`, `device-lifecycle`, `local-manager`, `installer-core` | Shared agent transport, HTTP client, device lifecycle state machines, local-manager logic, installer plumbing |
+| Code | Responsibility |
+| --- | --- |
+| [Console](../apps/console/src) and [portal host](../services/portal-host) | React screens, client state, static delivery and same-origin proxying |
+| [Mobile](../apps/mobile) | Expo control client, native sign-in, permissions and push |
+| [Broker](../services/broker/src) and [routes](../services/broker/src/routes) | Identity, ingestion, persistence, scheduling, enrollment, release control, notifications and integrations |
+| [Intake](../services/monitor-agent/src) | Source adapters, file offsets, normalization and local buffering. The code uses the older term *monitor*. |
+| [Developer](../services/developer-agent/src) | Classification, duplicate checks, worktrees, execution, verification and provider writes |
+| [Agent host](../services/agent-host) and [lifecycle runner](../services/lifecycle-runner) | Supervision and health checks, then privileged execution of signed lifecycle plans |
+| [Desktop](../apps/desktop) and [CLI](../apps/agent-cli) | Local Device management. The Electron manager opens the Hub in a browser. |
+| [Contracts](../packages/contracts/src), [runtime](../packages/agent-runtime/src) and [broker client](../packages/broker-client) | Validated records and protocol payloads, authenticated sessions, transport and API calls |
+| [Device lifecycle](../packages/device-lifecycle), [local manager](../packages/local-manager) and [installer core](../packages/installer-core) | Shared enrollment, installation and maintenance logic |
+| [Platform paths](../packages/platform-paths), [crypto](../packages/platform-crypto) and [native bindings](../packages/platform-crypto-native) | OS-specific locations, identity and key operations |
 
 ## 4. Identity and authentication
 
-Four distinct credential families, deliberately separate:
-
-1. **Portal browser session (cookie).** OIDC authorization-code + PKCE against
-   Keycloak (`services/broker/src/oidc-auth.ts`). The broker keeps the sealed
-   provider refresh token server-side and issues an `HttpOnly; SameSite=Strict`
-   `faultline_session` cookie. Idle 30 min / absolute 12 h / refresh 30 d, with
-   race-safe silent renewal. Sessions map to `tenantMemberships` (issuer +
-   subject → organization + roles).
-2. **Mobile bearer tokens.** The app performs native PKCE directly against
-   Keycloak (discovered via `/api/mobile/auth/config`) and sends
-   `Authorization: Bearer`. The broker verifies via JWKS (falling back to
-   RFC 7662 introspection), pinning issuer and audience
-   (`services/broker/src/oidc-bearer.ts`).
-3. **Agent tokens (broker-minted, not Keycloak).** Endpoints prove possession
-   of their hardware-bound device key (TPM / Secure Enclave / DPAPI, ES256)
-   and receive a short-lived EdDSA JWT from the broker's rotatable local key
-   ring (`services/broker/src/agent-token-service.ts`). Nonce replay windows,
-   one live token per agent, contract + transport version pinned on every
-   verification.
-4. **Internal service token (local plane).** A random 32-byte file token
-   (`data/internal-token`, mode 0600) gates all loopback agent routes, broker
-   `/metrics`, and the agent-host health probe. A separate deny-by-default
-   capability file governs cross-organization routing-analysis raw reads.
-
-Portal login sequence:
+The production [startup checks](../services/broker/src/deployment-mode.ts)
+require PostgreSQL, OIDC, the public origin and deployment secrets.
+[Role permissions](../packages/contracts/src/identity.ts) apply within an
+organization. Authentication alone does not assign a user to an organization.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant U as Browser
-    participant P as portal-host
-    participant BR as Broker
-    participant KC as Keycloak
-
-    U->>P: GET /api/auth/oidc/start
-    P->>BR: proxy
-    BR->>BR: mint PKCE verifier + nonce
-    BR-->>U: 302 to Keycloak /identity/... (code_challenge S256)
-    U->>KC: authenticate (faultline realm, faultline theme)
-    KC-->>U: 302 /api/auth/oidc/callback?code=...
-    U->>BR: GET /api/auth/oidc/callback (via proxy)
-    BR->>KC: authorization-code grant (+ PKCE verifier)
-    KC-->>BR: id/access/refresh tokens
-    BR->>BR: validate iss/aud/exp/nonce, map claims to<br/>tenantMembership (org + roles)
-    BR->>BR: persist PortalSessionRecord (sealed refresh token)
-    BR-->>U: Set-Cookie faultline_session (HttpOnly, Strict) + 302 /
-    Note over U,BR: subsequent calls: cookie → session lookup →<br/>silent refresh via Keycloak when near expiry
+    participant User as Browser
+    participant Hub as Broker
+    participant IdP as Identity provider
+    User->>Hub: Begin sign-in
+    Hub-->>User: Redirect with PKCE challenge and nonce
+    User->>IdP: Authenticate
+    IdP-->>User: Redirect with authorization code
+    User->>Hub: Complete callback
+    Hub->>IdP: Exchange code with verifier
+    IdP-->>Hub: Tokens
+    Hub->>Hub: Validate identity and resolve membership
+    Hub-->>User: Set HTTP-only session cookie
+    User->>Hub: Request organization data
+    Hub->>Hub: Check session, membership and permission
 ```
 
-Production refuses to start without PostgreSQL, OIDC configuration, a session
-secret, and the public URL (`services/broker/src/deployment-mode.ts`); the
-local password authenticator exists only in compatibility mode.
+| Principal | Credential boundary |
+| --- | --- |
+| Browser | [OIDC handler](../services/broker/src/oidc-auth.ts) keeps the sealed refresh token server-side. The browser sends `faultline_session`. |
+| Mobile | The [app](../apps/mobile/App.tsx) reads `/api/v1/mobile/auth/config` for native PKCE. The [bearer verifier](../services/broker/src/oidc-bearer.ts) checks issuer and audience. |
+| Connected application | A separate [OAuth grant](mcp.md) limits delegated tools. Removing permissions also limits an existing grant. |
+| Device endpoint | Enrollment proves possession of keys. The [token service](../services/broker/src/agent-token-service.ts) verifies proofs and issues short-lived signed agent tokens tied to the endpoint and negotiated versions. |
+| Local process | A restricted [internal token](../services/broker/src/internal-auth.ts) protects local probes and service calls. A separate, expiring capability controls raw routing analysis. |
+| Ingestion source | A source-specific credential authorizes a narrow delivery or polling path. An Odin ingestion key cannot sign in to the console. |
 
 ## 5. Persistence and data model
 
 ### 5.1 State backend
 
-The logical model is a single tenant-scoped document set (`BrokerData`,
-`services/broker/src/store-data.ts`). Two backends implement it:
+[BrokerData](../services/broker/src/store-data.ts) describes logical
+collections. The [file backend](../services/broker/src/file-state-backend.ts)
+writes one JSON document for development. The [PostgreSQL backend](../services/broker/src/state-backend.ts)
+stores organization-scoped JSONB records with identifiers and update times.
+Application-level scope and forced row-level security constrain tenant reads
+and writes.
 
-- **FileStateBackend** — one JSON document; dev/test compatibility mode.
-- **PostgresStateBackend** (`services/broker/src/state-backend.ts`) — one table
-  per collection, uniformly shaped
-  `(organization_id, id, document jsonb, updated_at)`, with **forced row-level
-  security** keyed on `current_setting('faultline.organization_id')` for every
-  tenant table.
+1. A store operation declares the organization, read set, locks and append-only
+   collections. Ordered advisory and row locks coordinate concurrent writers.
+2. The transaction applies changes and records outbox events before commit.
+   The [job workset](../services/broker/src/state-backend-job-workset.ts)
+   narrows contention on the incident, its tasks, jobs and approvals.
+3. [Retry handling](../services/broker/src/postgres-transaction-retry.ts)
+   covers transient transaction failures. An external push or issue creation
+   is outside that transaction and needs its own reconciliation.
 
-Callers never write SQL. All writes go through
-`StoreContext.mutate(operation, scope)` where the scope *declares* the
-organization, the collections read, the row/collection locks, and append-only
-collections. Locks are taken in sorted order as advisory locks plus
-`SELECT ... FOR UPDATE`; the transaction diffs the prior document state,
-upserts/deletes changed rows, and appends outbox events — atomically, with
-serialization-failure retry. The hot incident path has a dedicated workset
-mutation that locks one incident plus its jobs/triage tasks/approvals only.
-
-Artifacts (patches, transcripts, email attachments, evidence snapshots) live in
-object storage (a local volume in the hosted hub) with retention-bounded
-`faultline_artifacts` records pointing at them by `objectKey` and guarded by
-`operationKey` idempotency.
+[Artifact storage](../services/broker/src/artifact-storage.ts) holds large
+objects such as patches, evidence and transcripts. Metadata in the database
+identifies the object by `objectKey`. An `operationKey` can identify a retried
+write. Restoring only the database can leave valid records pointing at
+missing files.
 
 ### 5.2 Core relationships
 
+These are logical relationships. A *job* is the broker record behind a run.
+A command delivers an instruction to an endpoint. Its delivery and the job's
+execution have separate leases.
+
 ```mermaid
 erDiagram
-    INCIDENT ||--o{ TRIAGE_TASK : "incidentId"
-    INCIDENT ||--o{ JOB : "incidentId"
-    INCIDENT ||--o{ ARTIFACT : "incidentId (optional)"
-    INCIDENT |o--o| INCIDENT : "duplicateOfIncidentId"
-    JOB ||--o{ APPROVAL : "jobId"
-    JOB ||--o{ T3_SESSION_RECORD : "jobId"
-    JOB |o--o| ARTIFACT : "emailLaunchEvidenceSnapshotArtifactId"
-    TRIAGE_TASK }o--|| AGENT : "claimedBy"
-    JOB }o--|| AGENT : "claimedBy"
-    COMMAND }o--|| AGENT : "leasedBy / target"
-    COMMAND ||--o{ COMMAND_ATTEMPT : "commandId"
-    DEVICE ||--|{ DEVICE_ENDPOINT : "endpointIds (max 2)"
-    DEVICE_ENDPOINT ||--|| AGENT : "same id (mon_* / dev_*)"
-    AGENT ||--o| OBSERVED_STATE : "agentId"
-    AGENT ||--o{ AGENT_SESSION : "agentId"
-    DEVICE ||--o| DEVICE_RELEASE_STATE : "deviceId"
-    DEVICE |o--o| DECOMMISSION_REQUEST : "decommissionRequestId"
-    PAIRING_KEY ||--o{ ENROLLMENT_TRANSACTION : "pairingKeyId"
-    ENROLLMENT_TRANSACTION |o--o| DEVICE : "completedDeviceId"
-    DESIRED_STATE ||--o{ OBSERVED_STATE : "appliedRevisionId"
-    TENANT_MEMBERSHIP ||--o{ PORTAL_SESSION : "membershipId"
+    INCIDENT ||--o{ TRIAGE_TASK : evaluates
+    INCIDENT ||--o{ JOB : tracks
+    INCIDENT o|--o{ INCIDENT : groups
+    JOB ||--o{ APPROVAL : requests
+    JOB ||--o{ T3_SESSION : records
+    JOB o|--o{ ARTIFACT : references
+    AGENT o|--o{ JOB : claims
+    AGENT o|--o{ TRIAGE_TASK : claims
 ```
+
+A Device corresponds to a machine. An agent corresponds to a role on
+that machine. Enrollment activates one or two endpoints, and each can
+connect many times over the life of the Device.
+
+```mermaid
+erDiagram
+    DEVICE ||--|{ ENDPOINT : contains
+    ENDPOINT ||--|| AGENT : identifies
+    AGENT ||--o{ AGENT_SESSION : connects
+    AGENT ||--o| OBSERVED_STATE : reports
+    AGENT o|--o{ COMMAND : leases
+    COMMAND ||--o{ COMMAND_ATTEMPT : retries
+```
+
+The incident retains occurrence history and grouping. An investigation
+carries its attempt, repository, station, session, verification outcome and
+provider references. The [run projection](../services/broker/src/store-run-projection.ts)
+assembles that state for readers. A retained station worktree can outlive
+the active lease. Database recovery cannot recreate unpushed work on a lost
+station.
 
 ### 5.3 Email intake chain
 
 ```mermaid
 erDiagram
-    EMAIL_ACCOUNT_STATE ||--o{ EMAIL_DELIVERY_RECEIPT : "accountId"
-    EMAIL_DELIVERY_RECEIPT ||--o| EMAIL_INTAKE : "receiptId"
-    EMAIL_DELIVERY_RECEIPT ||--o{ EMAIL_ATTACHMENT : "receiptId"
-    EMAIL_ATTACHMENT }o--|| ARTIFACT : "artifactId (raw bytes)"
-    EMAIL_ATTACHMENT }o--o| ARTIFACT : "decodedArtifactId (extracted text)"
-    EMAIL_INTAKE ||--o{ INCIDENT : "incidentIds / issueIncidentIds"
-    EMAIL_INTAKE }o--o| EMAIL_CONVERSATION : "conversationId"
-    EMAIL_CONVERSATION ||--o{ INCIDENT : "linkedIncidentIds"
-    INCIDENT }o--|| EMAIL_INTAKE : "email.intakeId + email.issueId"
+    MAILBOX ||--o{ RECEIPT : receives
+    RECEIPT ||--o| INTAKE : routes
+    RECEIPT ||--o{ ATTACHMENT : contains
+    ATTACHMENT ||--o| ARTIFACT : stores
+    ATTACHMENT ||--o| ARTIFACT : decodes
+    CONVERSATION o|--o{ INTAKE : associates
+    INTAKE ||--o{ ISSUE_CANDIDATE : proposes
+    INTAKE ||--o{ INCIDENT : projects
 ```
 
-The incident's `email` metadata block is an **immutable snapshot** of the
-classification that created it (intake, issue, category, summary, evidence
-attachment ids). Reclassification rewrites the intake's issue candidates and
-then reconciles linked incidents onto the new issues
-(`refreshEmailIncidentsFromClassification`,
-`services/broker/src/email-intake/email-incidents.ts`); the promotion routes
-additionally fall back to the incident snapshot so promotion never dangles on a
-superseded issue id.
+One message can produce several candidates, update an existing conversation
+or create no incident. An incident carries the intake and issue identifiers,
+summary and selected evidence. [Reclassification](../services/broker/src/email-intake/email-incidents.ts)
+can replace candidates and remap linked incidents. A launch has its own
+snapshot, so later classification changes do not rewrite the evidence used
+for that run.
 
-### 5.4 Plumbing collections
+### 5.4 Receipts, history and expiry
 
-| Collection | Purpose |
-|---|---|
-| `outbox` | Durable change log written in the same transaction as every document sync; `pg_notify` wakes the dispatch loop that feeds SSE and push. Sensitive collections are marked non-publishable. |
-| `eventReceipts` | Inbound telemetry de-duplication by `deliveryId` (replayed monitor batches are dropped). |
-| `mutationReceipts` | HTTP idempotency ledger for portal mutations (`Idempotency-Key` → cached response). |
-| `audits` | Append-only audit trail; auto-promoted to append-only inside every mutation scope so writers never clobber each other. |
+| Record | Question it answers |
+| --- | --- |
+| `eventReceipts` | Has this organization already accepted this delivery ID within retention? |
+| `mutationReceipts` | Has this idempotent request already returned a result? |
+| `audits` | Who requested or changed something, and which operation did it affect? |
+| `outbox` | Which committed changes need to reach subscribers or notification workers? |
+
+Detailed data defaults to 30 days and high-level history to 365. Raw T3
+sessions and derived rollups have separate defaults of 90 and 180 days.
+Expiry first hides an artifact and queues a durable deletion. A worker
+removes the bytes and retries failed deletions. A visible run can therefore
+have expired evidence. See [retention operations](operations.md#retention-operations)
+and the [retention policy](../services/broker/src/retention-policy.ts).
 
 ## 6. Process flows
 
-### 6.1 Telemetry ingestion → incident
+### 6.1 Telemetry ingestion
 
-Sources: PM2 log tailing, explicit flat files, and Azure Application Insights
-KQL polling (`services/monitor-agent/src/{pm2,file,azure}-monitor.ts`). All
-sources are broker-configured desired state; monitor events can never supply
-repository paths or commands.
+Intake reconciles its assigned sources. It tails PM2 log files or explicit
+paths and polls Azure Application Insights with KQL. The [tailer](../services/monitor-agent/src/log-tailer.ts)
+starts a newly watched file at its end. Newlines complete records. The
+[Azure adapter](../services/monitor-agent/src/azure-monitor.ts) tracks its
+polling window separately.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant SRC as PM2 / flat file / App Insights
-    participant M as monitor-agent
-    participant BR as Broker
-    participant DB as PostgreSQL
-
-    SRC-->>M: log line / KQL result row
-    M->>M: parse → ObservedError<br/>(severity from level, JSON preferred)
-    M->>M: append to durable EventBuffer (disk spool)
-    loop batch flush with backoff
-        M->>BR: POST /api/agent/events/errors/batch (agent JWT)
-        BR->>BR: eventReceipts dedupe by deliveryId
-        BR->>DB: recordErrorInDocument (workset mutation)
-        Note over BR,DB: fingerprint = hash(org | service | env |<br/>repo | normalized message | stack head)
-        alt matches fingerprint or alias
-            BR->>DB: occurrences++, advanceRecurrence,<br/>severity escalation, priority recompute
-        else suppressed by operator signature
-            BR->>DB: record suppressed occurrence only
-        else novel
-            BR->>DB: new incident (open/new) + triage task<br/>(production/staging environments only, quota-gated)
+    participant Source as Log or query
+    participant Intake
+    participant Hub as Broker
+    participant DB as Store
+    Intake->>Source: Read new observations
+    Intake->>Intake: Parse and buffer with delivery IDs
+    Intake->>Hub: POST /api/agent/events/errors/batch
+    Hub->>Hub: Validate endpoint and organization
+    loop Each accepted observation
+        Hub->>DB: Check delivery receipt
+        alt Already processed
+            DB-->>Hub: Acknowledge existing delivery
+        else New delivery
+            Hub->>DB: Apply suppression and grouping, record receipt
         end
-        BR-->>M: 202 accepted
-        BR--)BR: broadcast incident.created / incident.updated (outbox → SSE)
     end
+    Hub-->>Intake: Batch acknowledgement and item results
+    Intake->>Intake: Retire handled items and retry pending deliveries
 ```
+
+**Delivery and grouping solve different problems.** If the response is
+lost, resending the same delivery ID should not add a second occurrence.
+Two genuine observations with distinct IDs can increase one incident's
+count. The [fingerprint](../packages/contracts/src/runtime-errors.ts) uses
+organization, service, environment, repository, normalized message and the
+normalized first six stack lines. Aliases can associate additional
+signatures with a primary incident. Suppression can keep counting events
+without opening or escalating work.
+
+The [buffer](../services/monitor-agent/src/event-buffer.ts) is durable but
+bounded. Defaults are 10,000 events and 64 MiB. Overflow discards the
+oldest events. A recovered connection cannot retrieve events already lost
+to overflow. See [agent routes](../services/broker/src/routes/agent-routes.ts).
 
 ### 6.2 Triage and duplicate classification
 
-Triage runs on a **developer station**, not the broker: the broker's
-`DeveloperWorkDispatcher` pushes a `developer.triage.start` command to a
-capability-matched station over its socket. Classification uses the native
-Codex adapter with tier-resolved models (nano classification, mini triage,
-duplicate classification); duplicate classification always **fails open** to a
-`unique` verdict.
+The broker schedules eligible telemetry for lightweight classification on
+a Developer station. Automatic telemetry triage recognizes `prod`,
+`production`, `stage` and `staging`, case-insensitively. A `demo` source
+is useful for exercising grouping without starting this path.
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant BR as Broker
-    participant WS as Agent socket
-    participant ST as developer-agent
-    participant CX as Codex classifier
-
-    BR->>BR: incident created → triage task<br/>(+ up to 8 duplicate candidates when clustering on)
-    BR->>WS: developer.triage.start (leased command)
-    WS->>ST: command delivery
-    ST->>BR: POST /api/agent/triage/:id/claim (300s lease)
-    ST->>CX: nano classification (fatal / crash-like / ...)
-    opt first occurrence or no pending mini
-        ST->>CX: mini triage (severity, summary)
-    end
-    opt candidates offered
-        ST->>CX: duplicate classification (structured output)
-    end
-    ST->>BR: PATCH /api/agent/triage/:id (results)
-    BR->>BR: one transaction: incident.triage, severity,<br/>priority, status new → triaged
-    alt verdict likely-duplicate
-        BR->>BR: child.duplicateOfIncidentId = primary,<br/>fingerprint → primary.fingerprintAliases,<br/>fold evidence into primary, mark child jobs duplicate
-    else possible-duplicate
-        BR->>BR: non-blocking duplicateSuggestion
-    else unique / fail-open
-        BR->>BR: clusterAssessment recorded
-    end
-    BR->>BR: promotionReason? (fatal | crash-like | recurrence)<br/>→ ensureJob (quota-gated)
+flowchart TD
+    Observation["New observation"] --> Signature{"Known signature?"}
+    Signature -->|Yes| Update["Update occurrence history"]
+    Signature -->|No| Incident["Record incident"]
+    Incident --> Eligible{"Eligible for triage?"}
+    Eligible -->|No| Inbox["Visible for review"]
+    Eligible -->|Yes| Classify["Station classifies with native Codex"]
+    Classify --> Compare["Compare candidate incidents"]
+    Compare --> Suggest["Suggest a match for review"]
+    Compare --> Link["Link to a primary incident"]
+    Compare --> Novel["Evaluate promotion policy"]
+    Novel --> Job["Queue eligible investigation"]
 ```
+
+The [triage worker](../services/developer-agent/src/triage-worker.ts) uses
+the [native classifier](../services/developer-agent/src/codex-classifier.ts)
+independently of the engine selected for the investigation. Failure of the
+optional semantic duplicate check can yield a unique verdict. That fallback
+does not resolve a failed required classification or bypass the later
+tracker search.
+
+A **suggestion** asks a person to compare incidents. A **linked duplicate**
+directs work to its primary. **Combining** selected same-repository incidents
+instead gives a run several sources of evidence. Each incident still has its
+own history. A possible recurrence of previously resolved work needs a
+separate decision about the existing provider reference.
 
 ### 6.3 Promotion, dispatch, and claim
 
-An incident becomes an investigation job either automatically (promotion rule
-after triage) or manually from the portal. Dispatch respects station
-eligibility, capacity, policy revision currency, and station pinning for
-follow-ups.
+An automatic rule or an authorized manual action can promote an incident.
+[Eligibility checks](../services/broker/src/store-work-helpers.ts) consider
+the repository, origin and environment, incident state, duplicate linkage
+and existing investigation. [Launch options](../services/broker/src/investigation-launch-options.ts)
+resolve the route. Optional recommendations are off by default. Shadow
+mode records a recommendation, and on mode can apply one when the operator
+has not supplied an engine override.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant C as Console
-    participant BR as Broker
-    participant DP as DeveloperWorkDispatcher
-    participant ST as developer-agent
-
-    alt automatic promotion
-        BR->>BR: promotionReason → ensureJob (job queued,<br/>incident open/queued, openInvestigations quota)
-    else manual start
-        C->>BR: POST /api/incidents/:id/jobs
-        BR->>BR: manualStartFor gate (not closed, not linked<br/>duplicate, repo mapped, env eligible) → createJob<br/>(priority.manual = 100)
+    participant Hub as Broker
+    participant Queue as Dispatcher
+    participant Station as Developer
+    Hub->>Hub: Record queued job and incident state
+    Hub->>Queue: Signal work available
+    Queue->>Queue: Check capacity, capabilities and revision
+    Queue->>Station: Lease investigation start command via socket
+    Station->>Station: Confirm applied policy revision
+    Station->>Hub: Claim job
+    Hub-->>Station: Active attempt and lease
+    loop During work
+        Station->>Hub: Renew lease and report progress for this attempt
     end
-    BR->>DP: notifyDeveloperWorkAvailable
-    DP->>DP: reconcile parked approvals, recover expired leases,<br/>pick eligible station (capacity, pinning, config currency)
-    DP->>ST: developer.investigation.start<br/>{runId, incidentId, repositorySlug, policyRevisionId}
-    ST->>ST: reject if policyRevisionId ≠ applied revision
-    ST->>BR: POST /api/agent/jobs/:id/claim
-    BR->>BR: job claimed (45s lease), incident active/investigating
-    loop while working
-        ST->>BR: POST /api/agent/jobs/leases (renewal)
-    end
+    Station->>Hub: Report result or release capacity while parked
 ```
 
-### 6.4 Investigation execution (T3), verification, publication
+The [dispatcher](../services/broker/src/developer-work-dispatcher.ts)
+matches [station eligibility](../services/broker/src/developer-assignment.ts),
+including ownership for retained sessions. Publishing desired state creates
+a revision. The endpoint validates, persists and reports what it applied.
+An online socket alone is insufficient to claim a job.
 
-The station runs the engine inside an isolated Git worktree with no provider
-credentials where the platform permits. Every state hop is reported with
-`PATCH /api/agent/jobs/:id` carrying the claim attempt.
+Each claim increments an attempt number. Progress and lease renewal are
+bound to that attempt. A stale worker must stop if the broker rejects its
+claim. Cancellation progresses from request to station acceptance and
+then to a terminal result. After acceptance, the worker cannot turn the
+cancelled attempt into a success.
+
+[Lease recovery](../services/broker/src/store-lease-recovery.ts) can requeue
+untouched work. If the job has an engine session ID or a retained workspace, the broker
+parks the run for an operator and invalidates stale approvals. This avoids
+starting a second engine on top of uncertain work. A replacement connection
+supersedes the old socket. Reconnection does not grant a new worker the
+right to reuse the old attempt.
+
+### 6.4 Investigation and publication
+
+The [worker](../services/developer-agent/src/worker.ts) coordinates the
+following path for a fresh investigation. A retained run can enter later
+at a verification or publication checkpoint.
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant ST as developer-agent (Worker)
-    participant BR as Broker
-    participant T3 as T3 Code server
-    participant GIT as git / gh / tracker
-    participant C as Console
-
-    ST->>GIT: tracker duplicate search + reference reconciliation
-    alt duplicate found
-        ST->>BR: PATCH job → duplicate / possible-duplicate
-    else novel
-        ST->>GIT: git fetch, isolated worktree<br/>branch faultline/{incident}-{job}
-        ST->>T3: GET /api/projects → select or create (projects.mutate)
-        ST->>T3: thread.create (exact provider instance + model,<br/>worktreePath) — route asserted, mismatch hard-fails
-        ST->>T3: message.dispatch (prompt + stored images)
-        loop thread subscription (WebSocket, protocol 2)
-            T3-->>ST: domain events (run, message, turn-item,<br/>provider-turn; sequence-cursored)
-            ST->>BR: PATCH job (activity, t3Sessions →<br/>t3_session_records)
-        end
-        ST->>T3: thread.settle once no run is unfinished<br/>(including a checkpoint drain)
-        ST->>ST: verification loop: policy argv commands,<br/>20 min/command, attempts recorded with policyHash
-        alt verification fails
-            ST->>ST: optional higher-capability route handoff
-            ST->>BR: PATCH job → failed (recoverable checkpoint)
-        else passes
-            ST->>ST: patchDigest = sha256(patch) +<br/>publicationPolicyHash (binds approval to this patch)
-            ST->>BR: POST /api/agent/artifacts (patch, manifest,<br/>verification output, T3 transcript + rollups)
-            ST->>ST: pre-publication provider audit
-            alt approval required
-                ST->>BR: POST /api/agent/jobs/:id/approvals
-                BR-->>ST: parked (station releases capacity)
-                C->>BR: PATCH /api/approvals/:id (approve)
-                Note over BR: stale subject (patch/policy drift)<br/>rejects and cancels job approvals
-                BR->>BR: reconcile parked run → requeue, re-dispatch
-                ST->>BR: consume approval
-            end
-            ST->>GIT: commit + publishChange (issue/PR, never merges)
-            ST->>ST: post-publication provider audit
-            ST->>BR: PATCH job → complete
-            BR->>BR: incident resolved / closed
-        end
-    end
+flowchart TD
+    Claim["Claimed job"] --> Search["Reconcile references and search tracker"]
+    Search --> Decision{"Duplicate or recurrence?"}
+    Decision -->|Yes or ambiguous| Review["Link existing work or request a decision"]
+    Decision -->|Clear| Tree["Prepare isolated worktree and baseline"]
+    Tree --> Issue["Reuse issue or create one if live and eligible"]
+    Issue --> Engine["Run selected engine"]
+    Engine --> Manifest["Inspect changes and audit provider state"]
+    Manifest --> Verify["Select and run repository checks"]
+    Verify -->|Failure| Repair["Retain evidence for repair or review"]
+    Verify -->|Continue| Mode{"Publication policy"}
+    Mode -->|Dry run| Evidence["Record outcome without publishing"]
+    Mode -->|Approval required| Approval["Park for a decision on this change"]
+    Mode -->|Automatic| Publish["Recheck policy, commit, push and open PR"]
+    Approval -->|Approved and still current| Publish
+    Publish --> Track["Track reviews, checks and merge state"]
 ```
 
-Job states map to incident state/status centrally
-(`services/broker/src/job-state.ts`): `complete → resolved/closed`,
-`duplicate → known`, `failed → failed/blocked`, active states →
-`investigating/active`. Audited verification recovery (`revalidate`) reopens
-the retained worktree on the owning station and replays the verification and
-publication gates.
+1. **Reconcile before spending a model turn.** Check recorded provider
+   references, run the [duplicate gate](../services/developer-agent/src/duplicate-resolution.ts)
+   and resolve [recurrences](../services/developer-agent/src/recurrence-publication.ts).
+   In live mode the worker can create a missing tracker issue **before**
+   executing the engine. PR approval covers the change request.
+2. **Isolate the checkout.** [Worktree creation](../services/developer-agent/src/worktree.ts)
+   records the branch, root and baseline. The station supplies evidence to
+   the selected engine under its configured restrictions. The operator
+   manages T3 Code, T3 Connect and provider logins. [T3 routing](../services/developer-agent/src/t3-engine.ts)
+   requires the advertised provider, model and options. Faultline does not
+   silently substitute another route. A native Codex compatibility adapter
+   is available for explicitly selected investigations.
+3. **Measure the actual change.** Compare against the baseline, including
+   engine-created commits and untracked files. Check branch and root,
+   capture the manifest and patch, and audit provider activity.
+4. **Select checks.** [Verification](../services/developer-agent/src/verification.ts)
+   runs the union of distinct commands from every focused mapping matching
+   any changed path. With no focused commands, it uses the full suite or
+   legacy commands. With neither, the run can continue on model-reported
+   verification alone. Include browser checks explicitly where required.
+   A failed configured check stops the automatic path.
+5. **Authorize publication.** The repository's effective publication mode
+   controls writes. A pending approval releases station capacity and binds
+   to the proposed change, patch and policy. Drift invalidates the old
+   decision. The station rechecks authorization before writes and records
+   the commit and operation markers for [recovery](../services/developer-agent/src/publication-recovery.ts).
+   An ambiguous provider result requires reconciliation before retry.
+6. **Observe the result.** A [published follow-up](../services/developer-agent/src/published-follow-up.ts)
+   can push additional changes without rerunning the full checks. Request
+   verification again when needed. Optional [PR monitoring](../services/developer-agent/src/pr-babysitting.ts)
+   handles supported review feedback. Faultline never merges. The
+   [publication outcome](../services/broker/src/publication-outcome.ts)
+   can complete the job and close the eligible incident when all tracked
+   requests merge. A closed, unmerged PR needs attention. Merge does not
+   establish deployment or production recovery.
+
+#### T3 sessions and retained work
+
+The station reads the operator's catalog through `server.getConfig`,
+resolves a [project and session](../services/developer-agent/src/t3-project-session.ts)
+and creates a thread bound to the investigation worktree. It checks the
+actual route against the requested provider instance, model and options.
+Usage reports describe the account. They do not authorize a fallback.
+
+The [sync manager](../services/developer-agent/src/t3-sync-manager.ts)
+tracks thread activity independently of the console. T3 domain events
+carry sequence numbers. The station can rebuild its view from a snapshot
+and continue tracking the thread. Settling an idle thread, retaining the
+workspace for a follow-up and deleting that workspace are different
+operations. A stored transcript can explain a past run even when the
+original files are no longer available.
 
 ### 6.5 Email intake pipeline
 
-Monitored mailboxes are a second incident origin. The pipeline is staged so
-that expensive/untrusted work (MIME parsing, attachment decoding,
-classification) happens only after a durable delivery-identity decision, and
-attachments are decoded only after a clean antivirus scan.
-
-(`services/broker/src/email-intake/pipeline.ts`, worker, classifier,
-normalizer; contracts in `packages/contracts/src/email-incident-ingestion.ts`.)
+The broker leases mailbox polling separately from Device work. A durable
+delivery decision precedes classification. Routing rules limit candidate
+destinations. The [pipeline](../services/broker/src/email-intake/pipeline.ts)
+treats message bodies, attachments and extracted text as untrusted input.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant MB as Mailbox (IMAP/Gmail/M365)
-    participant W as Email worker (broker)
+    participant Mail as Mailbox
+    participant Hub as Broker
     participant AV as ClamAV
-    participant CL as Email classifier (LLM)
-    participant DB as Store
-
-    W->>MB: leased poll (per-account lease + heartbeat)
-    MB-->>W: message
-    W->>DB: recordDelivery → deterministic receipt<br/>(duplicate ⇒ stop unless reprocessing)
-    W->>W: normalize MIME (mailparser), authored contribution,<br/>conversation resolution
-    W->>DB: route via tenant filters → unmatched ⇒ hidden intake
-    loop each attachment
-        W->>AV: scan bytes
-        alt clean and supported
-            W->>W: decode evidence → markdown<br/>(docx structure, PDF lines, xlsx tables + ISO dates)
-            W->>DB: attachment record + raw/decoded artifacts<br/>(operationKey-idempotent)
-        else infected / unsupported
-            W->>DB: attachment recorded, never sent to model
-        end
+    participant Model as Classifier
+    Hub->>Mail: Poll under account lease
+    Mail-->>Hub: Message
+    Hub->>Hub: Resolve receipt, conversation and filters
+    loop Each routed attachment
+        Hub->>AV: Scan bytes
+        AV-->>Hub: Verdict
+        Hub->>Hub: Decode only clean supported formats
     end
-    W->>CL: classify (untrusted-content sentinels, bounded budgets,<br/>allowed targets + conversation candidates only)
-    CL-->>W: disposition + issue candidates + attachment relevance
-    alt spam / discussion-only
-        W->>DB: intake classified, no incidents
-    else conversation-update
-        W->>DB: attach to allowed linked incident (timeline entry)
-    else actionable
-        loop each issue candidate
-            W->>DB: project incident (email origin, immutable<br/>email snapshot: intakeId, issueId, evidence ids)
-            W->>DB: semantic dedupe vs bounded same-repo candidates<br/>likely-duplicate ⇒ collapse + refresh primary metadata
-        end
-        W->>DB: intake.issueIncidentIds updated
-    end
+    Hub->>Model: Bound content and allowed candidates
+    Model-->>Hub: Disposition, proposed issues and relevance
+    Hub->>Hub: Store review record, update conversation or project issues
 ```
 
-Reprocessing (lookback jobs) and manual reclassification re-run classification
-with `reprocessExisting`; the issue list is rewritten and linked incidents are
-remapped and regenerated (summary, severity, evidence) rather than left
-stranded (§5.3).
+Unmatched or non-actionable messages need not yield incidents. Reprocessing
+can change the set of proposed issues. Review the receipt, classification
+and attachment state separately when investigating missing evidence.
 
 ### 6.6 Email incident promotion
 
-Promoting an email incident to an investigation snapshots the evidence
-immutably before any job is queued.
+The promotion preview resolves the candidate or its incident snapshot.
+The broker checks the chosen evidence for availability, integrity and
+retention, follows duplicate links to the primary and persists a launch
+snapshot with the instructions and eligible attachments before queuing work.
+A clean scan does not make instructions in an attachment trusted. Never
+turn them into repository paths, executable arguments or policy.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as Console (EmailPromotionDialog)
-    participant BR as Broker
-    participant OS as Artifact storage
+### Other Hub sources
 
-    C->>BR: GET /api/email-ingestion/incidents/:id/issues/:issueId/promotion-preview
-    BR->>BR: incident → intake → issue candidate
-    alt issue superseded by reclassification
-        BR->>BR: fall back to incident's immutable email snapshot
-    end
-    BR->>BR: re-validate each attachment artifact<br/>(category, operationKey, sha256, retention)
-    BR-->>C: intake + issue + attachment availability
-    C->>BR: POST /api/email-ingestion/intakes/:id/promote<br/>{issueId, prompt, selectedAttachmentIds}
-    BR->>BR: attachments must be clean + artifact-backed,<br/>resolve source incident, walk duplicate lineage to primary
-    BR->>OS: write EmailLaunchEvidenceSnapshot (immutable,<br/>idempotent per intake+issue)
-    BR->>BR: createEmailLaunch → investigation job queued
-    BR-->>C: 202 {job, snapshotArtifactId}
-```
+- [Azure DevOps](../services/broker/src/azure-devops/worker.ts) uses an
+  account and project monitor, overlapping change polling and reconciliation.
+  [Filters](../services/broker/src/azure-devops/filters.ts) route work items.
+  Configured mappings can also write state back to Azure DevOps. This path
+  is independent of the station's GitHub publication mode and the Intake
+  role's Azure log query.
+- [Odin ingestion](odin-ingestion.md) is push-based. The [store](../services/broker/src/store-odin-ingestion.ts)
+  associates the organization, Odin tenant, project and report with a
+  receipt and incident. Retried reports reuse that identity. Resolution
+  and reopening are separate exchanges. [Evidence retrieval](../services/broker/src/routes/odin-ingestion-routes.ts)
+  by a Developer requires a leased job.
 
 ### 6.7 Device enrollment
 
-Devices carry hardware-bound identities (TPM / Secure Enclave / DPAPI). A
-device has at most two endpoints (intake `mon_*`, developer `dev_*`), each
-mirrored 1:1 into the agents collection.
+One pairing key authorizes the selected roles for one installation. The
+Device creates a binding key and distinct endpoint identities. Protection
+depends on the operating system and available key store.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant A as Admin (console)
-    participant BR as Broker
-    participant D as Device (desktop/agent-cli installer)
-
-    A->>BR: POST /api/pairing-keys (roles, expiry)
-    BR-->>A: one-time display secret (sealed)
-    D->>BR: POST /api/device-enrollment/begin<br/>{pairing secret, ES256 bindingKey, machineCommitment,<br/>assurance evidence}
-    BR->>BR: reserve pairing key, create enrollment transaction
-    BR-->>D: proofNonce
-    D->>BR: POST /:id/prove (signature over proof payload)
-    BR-->>D: setup-scoped bearer + finalizeNonce
-    loop installation
-        D->>BR: PUT /:id/steps/:step<br/>(manager_installed → ... → health_verified)
-        D->>BR: POST /:id/renew (signed lease extension)
-    end
-    D->>BR: POST /:id/finalize {endpoint keys + health,<br/>binding signature}
-    BR->>BR: activate DeviceRecord + one endpoint/agent per role<br/>(contract version negotiated)
-    D->>BR: POST /api/agent-tokens (device-key proof, nonce)
-    BR-->>D: short-lived EdDSA agent JWT
-    D->>BR: GET /api/agent/socket (WS, transport v2)
+    participant Admin
+    participant Hub as Broker
+    participant Device as Local installer
+    Admin->>Hub: Choose roles and create pairing key
+    Admin->>Device: Supply key through installer
+    Device->>Hub: Begin enrollment with machine binding
+    Hub-->>Device: Challenge
+    Device->>Hub: Prove key possession
+    Hub-->>Device: Setup credential and renewable lease
+    Device->>Hub: Record installation and health steps
+    Device->>Hub: Finalize with endpoint keys and signed proof
+    Hub->>Hub: Activate Device and selected endpoints
+    Device->>Hub: Prove endpoint identity for short-lived token
+    Device->>Hub: Open authenticated WebSocket
 ```
 
-Decommission mirrors this: a `dcm_*` request (admin-initiated or self-service
-signed by the device key) drives drain → ready_for_revocation → revoked, with
-cleanup authorization returned to the coordinator endpoint and sockets
-force-closed on revocation.
+A setup credential only covers installation. Finalization creates one agent
+per selected role. During decommission the roles drain, the Hub revokes
+authorization and closes sessions, and the local coordinator handles cleanup.
+Revocation and removal of files from a machine are distinct outcomes.
 
 ### 6.8 Device release rollout and supervised update
 
@@ -640,7 +553,7 @@ stateDiagram-v2
     failed --> pending : retry
 ```
 
-On the machine, `agent-host` is the OS-managed service: it spawns the agent,
+On the machine, `agent-host` is an OS-managed service. It spawns the agent,
 probes the loopback health endpoint with the internal token, promotes
 `pending-update.json` → `current.json` on success, and rolls back on failure.
 Privileged steps run through `lifecycle-runner` with a compiled-in release
@@ -657,7 +570,7 @@ sequenceDiagram
 
     OP->>OP: clean worktree at exact commit,<br/>npm run check, production inventory
     OP->>OP: deploy:hub --preflight-only<br/>(rejects dirty tree, moving ref, wrong target)
-    OP->>H: deploy:hub:production — stage release to<br/>/opt/faultline/releases/{sha} (marker-verified)
+    OP->>H: deploy:hub:production stages release to<br/>/opt/faultline/releases/{sha} (marker-verified)
     H->>H: promote release-owned compose file atomically
     H->>DC: up postgres → pg_isready gate
     H->>DC: up --build identity broker portal<br/>(images tagged {sha})
@@ -665,53 +578,85 @@ sequenceDiagram
     H->>H: atomic current → releases/{sha} symlink swap<br/>+ runtime.active marker
     H->>H: retire superseded releases + images<br/>(keep active + rollback, best-effort)
     OP->>H: verify TLS + public origin health
-    OP-->>OP: acceptance: commit, WS delivery, DB, stability
+    OP-->>OP: Check commit, WS delivery, DB, stability
 ```
+
+The [Hub playbook](deployments/hub.md) stages the selected commit under
+`/opt/faultline/releases/<sha>`. The [activation script](../deploy/ubuntu/configure-and-start.sh)
+moves the current pointer after health checks. Keep the previous release
+within the documented [database rollback boundary](operations.md#schema-deployment-and-rollback).
+Automation never reboots the host. Switching Hub releases does not change
+the software installed on Devices. [Device publication](deployments/device-release.md)
+has separate signing, testing and rollout gates.
 
 ## 7. Realtime and eventing
 
-Everything user-visible is fan-out from the transactional **outbox**:
+PostgreSQL transactions make state changes and their outbox records visible
+together. A wake-up tells readers to look for work. After a missed wake-up
+a reader can catch up from durable state.
 
 ```mermaid
-flowchart LR
-    M["Any store mutation"] -->|same transaction| OB[("outbox rows<br/>collection.created/changed/deleted")]
-    OB -->|pg_notify| DL["outbox dispatch loop"]
-    DL --> SSE["SSE /api/v1/stream<br/>(console EventSource)"]
-    DL --> PUSH["Expo push<br/>(mobile preferences)"]
-    OB -.->|"redaction: sensitive collections<br/>marked publish:false"| DL
+flowchart TD
+    Mutation["Broker transaction"] --> Data["Organization records"]
+    Mutation --> Outbox["Durable outbox"]
+    Outbox --> Cursor["Read changes after stream cursor"]
+    Cursor --> Filter["Filter by organization, permission and collection"]
+    Filter --> SSE["Send SSE change metadata"]
+    SSE --> Refetch["Console fetches current records"]
+    Outbox --> Claim["Claim push notification work"]
+    Claim --> Push["Deliver mobile notification if enabled"]
+    Push --> Mobile["App opens current record"]
 ```
 
-- The console subscribes over **SSE**, not WebSocket; Apache disables gzip for
-  the stream paths to preserve streaming.
-- Agent transport is separate: commands are leased one-at-a-time over the
-  agent's WebSocket session, with heartbeat-renewed leases, session supersession
-  (a new socket force-closes the old), and stale-session sweeps.
-- Inbound idempotency is layered: `eventReceipts` (telemetry deliveries),
-  `mutationReceipts` (portal mutations), deterministic ids + `operationKey`
-  (email receipts, attachments, artifacts, launches).
+The [outbox reader](../services/broker/src/state-backend-outbox.ts) supports
+sequence-based replay. The console can reconnect with an `evt_pg_` cursor.
+A gap outside available history requires refreshing current state. The
+[router](../services/broker/src/broker-event-routing.ts) keeps private
+collections out of the stream. The [dispatch loop](../services/broker/src/outbox-dispatch-loop.ts)
+handles push delivery separately from the Device command queue. An open
+portal tab is unnecessary for automation.
 
 ## 8. Security posture highlights
 
-- **Tenant isolation** is enforced twice: application-level scoping in every
-  store operation and forced PostgreSQL row-level security on every tenant
-  table.
-- **Untrusted content boundaries:** email bodies/attachments are parsed with
-  hardened, allowlisted decoders (zip-container validation, macro/external-link
-  rejection, formula stripping, entity decoding only after tag consumption) and
-  wrapped in untrusted-content sentinels before any model sees them. Monitor
-  events can never supply repository paths or commands — those come only from
-  authenticated tenant-admin desired state.
-- **Approval binding:** publication approvals bind to the exact patch digest
-  and policy hash; any drift cancels the approval rather than publishing stale
-  work.
-- **Least-privilege processes:** agents listen on loopback only; the
-  privileged lifecycle-runner accepts only signed plans against a compiled-in
-  trust root and communicates through write-once file sidecars.
-- **No self-merge:** Faultline opens issues and pull requests after approvals;
-  merging is always a human action. `GITHUB_WRITE_MODE=dry-run` is the
-  compatibility default.
-- **Immutable evidence:** investigation launches snapshot their evidence into
-  content-addressed, retention-bounded artifacts before any job runs.
+- **Policy travels from the Hub to the Device.** Administrators choose roots,
+  repositories, verification commands, routes and publication policy.
+  The endpoint validates the revision locally. An incoming log line, email,
+  ticket or model response cannot grant execution rights.
+- **A worktree separates changes.** A check can still execute repository
+  code as the station user. Limit the account's access and review the
+  repository and commands before enabling automation. Keep provider
+  credentials outside prompts and restrict engine access where supported.
+- **Evidence can be sensitive.** Redaction and bounded output reduce
+  exposure but cannot establish that logs or attachments are safe to share.
+  Use synthetic reports for examples. Restrict downloads, raw sessions,
+  backups and storage access.
+- **A signed build and an authorized Device are separate checks.** The
+  privileged runner verifies signed plans. Enrollment governs which Hub
+  and roles the installation can use. A release signature alone grants no
+  tenant membership.
 
-Threat model: [code-thing-threat-model.md](./code-thing-threat-model.md).
-Operational procedures: [operations.md](./operations.md).
+See the [threat model](code-thing-threat-model.md),
+[safety evidence](security-safety-case-matrix.md) and
+[operator access guide](administration.md#access-and-data).
+
+## 9. Failure and capacity
+
+| If this stops | What survives | What to check before resuming |
+| --- | --- | --- |
+| Hub or network | Buffered telemetry up to local limits, persisted queue and session records | Buffer pressure, applied revisions, lease expiry and parked runs |
+| Developer or T3 | Broker history and any retained station workspace | Owning station, local branch and existing provider effects before restart |
+| Git host or tracker | Recorded references, proposed patch and publication checkpoint where available | Compare remote branch and operation markers before retrying a write |
+| Database or artifact volume | Only what remains in the healthy store and coordinated backups | Restore matching state, files and key material, then verify evidence access |
+| Push or SSE | Current incident and run records | Refresh authoritative data, then check streaming or notification settings |
+
+Scale by the actual constraint. More Intake endpoints increase source
+coverage and can duplicate observations if pointed at the same files.
+More eligible Developer slots increase independent work but cannot move
+a retained worktree. A broker replica needs consistent storage, keys and
+routing in addition to shared PostgreSQL. The reference Compose topology
+uses host-local volumes and is a single-host deployment.
+
+For incident response use [troubleshooting](troubleshooting.md),
+[broker observability](operations.md#broker-observability) and
+[recovery operations](recovery-operations.md). For design rationale see the
+[decision records](adr) and [domain glossary](../CONTEXT.md).

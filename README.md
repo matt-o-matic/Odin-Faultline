@@ -7,7 +7,16 @@ tracker for existing work. A Developer station can investigate with T3 Code,
 verify a fix in an isolated Git worktree, and open a pull request after the
 configured approvals. Faultline never merges pull requests.
 
-**[Set up the Hub and macOS, Windows, and Linux clients](docs/setup.md)**
+## Start here
+
+| Goal | Guide |
+| --- | --- |
+| Try the console and inspect a sample error | [Local setup](docs/setup.md#1-try-the-local-stack) · [First incident](docs/user-guide.md#try-the-console) |
+| Triage, investigate and review a fix | [User guide](docs/user-guide.md) · [Troubleshooting](docs/troubleshooting.md) |
+| Host a Hub and connect your first repository | [Installation](docs/setup.md) · [Administration](docs/administration.md) |
+| Understand how the system works | [Architecture and diagrams](docs/architecture.md) · [Domain glossary](CONTEXT.md) |
+| Connect another application | [Odin ingestion](docs/odin-ingestion.md) · [MCP and OAuth](docs/mcp.md) |
+| Develop or operate Faultline | [Contributing](CONTRIBUTING.md) · [All documentation](docs/README.md) |
 
 Start with the local walkthrough to try the console. For a shared Hub, follow
 the signing and publication steps to populate **Devices → Install Device**.
@@ -16,15 +25,15 @@ credentials and signing identities.
 
 ## Components
 
-- hosted React portal (`9680`) and Electron desktop shell
-- Node.js broker (`9681`) with PostgreSQL durability, organization isolation, OIDC identity, durable queues, WebSocket/long-poll agent transport, audit, retention, notifications, and signed rollout control
-- cross-platform monitor agent (`9682`) for PM2, explicit flat files, and Azure Application Insights / Log Analytics
+- hosted React portal (`9680`), Electron local Device manager and command-line manager
+- Node.js broker (`9681`) with PostgreSQL durability, organization isolation, OIDC identity, durable queues, outbound Device WebSockets, audit, retention, notifications, and signed rollout control
+- cross-platform Intake agent (loopback `9682`) for PM2, explicit flat files, and Azure Application Insights / Log Analytics
 - cross-platform developer station (`9683`) with trusted broker policy, repository discovery/clone selection, duplicate gates, operator-managed T3 Code/T3 Connect execution, adaptive verification, publication approvals, and provider-write auditing
 - Expo iOS/Android control client using the same OIDC identity as the portal
 - builders for signed native agent packages, platform service installers, health-checked self-update with rollback, Docker broker/portal deployment, backup/restore, and operational runbooks
 
-See the [architecture](docs/architecture.md), [domain terminology](CONTEXT.md),
-[design decisions](docs/adr), and [Odin integration](docs/odin-ingestion.md).
+See the [runtime connections](docs/architecture.md#1-system-context) and
+[design decisions](docs/adr).
 
 ## Local development
 
@@ -81,7 +90,16 @@ are additionally governed by the mandatory
 
 ## Safety defaults
 
-`GITHUB_WRITE_MODE=dry-run` is the compatibility default. Repository authorization, roots, checkout destinations, publication mode, and allowed commands come from authenticated, tenant-admin broker desired state and are mechanically validated by the station; monitor events can never supply them. Adding a repository from the hub is a normal configuration operation, not a local-release or machine-approval event. Engines run in isolated worktrees without provider credentials where the platform permits, and the station audits provider state after every run.
+Keep `GITHUB_WRITE_MODE=dry-run` for local compatibility. For a managed
+station, confirm **Repos → Publication → Mode → Dry run** on each repository.
+A live run can create a tracker issue before investigation. PR approval
+is optional and applies to the change request. Dry runs still use model
+capacity and can execute repository code in an isolated worktree.
+
+Administrators control roots, checkout destinations and allowed commands.
+The station validates the published policy. Telemetry cannot supply paths
+or commands. [Configure independent checks](docs/administration.md#choose-verification-commands)
+before relying on automatic publication.
 
 ## Verification
 

@@ -4,6 +4,11 @@
 - **Date:** 2026-07-22
 - **Resolves:** Product verification-bar question
 
+> **Implementation note.** This record preserves the original decision.
+> The [current selection rules](../administration.md#choose-verification-commands)
+> use path matches across the full diff. File count alone does not force
+> the full suite. Configure browser checks explicitly.
+
 ## Context
 
 A single verification rule would either overspend on tiny changes or under-test broad and user-visible changes.

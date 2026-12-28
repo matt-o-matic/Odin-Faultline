@@ -28,8 +28,9 @@ an update instruction instead of starting work. Faultline selects the exact
 provider instance, model, reasoning effort, runtime settings, and trusted
 worktree; T3 either executes that route or rejects it. Faultline never starts,
 stops, installs, updates, repairs, or substitutes T3 or a provider CLI, and it
-does not require an `OPENAI_API_KEY`. The legacy native Codex adapter remains
-available only when an administrator explicitly selects the legacy adapter.
+does not require an `OPENAI_API_KEY`. For investigations an administrator
+can explicitly select the native Codex adapter. Lightweight classification
+uses native Codex independently of that choice.
 
 Set the operator-managed endpoint and project in the station environment as
 needed:
@@ -90,7 +91,10 @@ Use the console's **Repos** screen to discover repositories through the existing
 
 Set `FAULTLINE_SOURCE_FOLDERS` to the developer station's main source roots (semicolon-separated on Windows). The station searches those roots for an existing checkout by Git remote. If none exists, it reports `checkout-required`; the portal asks an administrator to choose one of the configured roots, and cloning occurs only after that choice.
 
-Keep `GITHUB_WRITE_MODE=dry-run` until end-to-end behavior has been reviewed. Dry-run mode still creates and edits an isolated worktree, runs the selected T3 route, and executes configured verification commands. It does not create GitHub issues, push, or open PRs.
+Keep `GITHUB_WRITE_MODE=dry-run` for local compatibility and verify
+**Repos → Publication → Mode → Dry run** for every managed repository.
+Dry-run mode can create and edit an isolated worktree, run the selected T3
+route and execute configured checks without publishing to GitHub.
 
 For a repository whose centrally configured tracker is Jira, configure the
 exact Jira HTTPS site origin and project key in the Hub. The developer station
@@ -244,13 +248,12 @@ changes, and is not a count of review rounds or model failures.
 
 ## Live GitHub automation
 
-Live mode can create issues, commits, pushes, and pull requests in mapped repositories. Enable it only after confirming the target repository policies and `gh` identity:
+Live mode can create issues, commits, pushes and pull requests. Confirm
+the target repository and `gh` identity with the read-only probe first.
 
 ```powershell
 gh auth status
 npm run test:integration:github-read
-$env:GITHUB_WRITE_MODE = "live"
-npm run dev
 ```
 
 The GitHub integration command is read-only: it probes the existing `gh`
@@ -258,3 +261,7 @@ identity, resolves the current repository, and performs a unique duplicate
 search without creating an issue, branch, or pull request. Use
 `FAULTLINE_GITHUB_TEST_REPOSITORY=owner/repository` to select another
 read-accessible repository.
+
+For managed stations the repository's effective publication policy controls
+writes. Follow the [activation checklist](docs/administration.md#enable-live-publication-deliberately).
+A live run can create a tracker issue before the optional PR approval.

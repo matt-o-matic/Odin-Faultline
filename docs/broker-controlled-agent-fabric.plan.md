@@ -100,7 +100,7 @@ The first production deployment must be designed and tested for:
 
 ## 3. Architectural model
 
-:::mermaid
+```mermaid
 flowchart TD
 Portal["Hosted web portal"] --> Broker["Cloud broker"]
 Mobile["iOS and Android clients"] --> Broker
@@ -114,7 +114,7 @@ Monitor --> Broker
 Developer --> Broker
 Developer --> Provider["Git host / issue tracker via provider adapter (GitHub first)"]
 Developer --> Engine["Execution engine via local login (Codex first)"]
-:::
+```
 
 The arrows between agents and the broker describe logical message flow. The physical connection is initiated by each agent and remains outbound from the managed machine. The provider node is an adapter boundary, not a GitHub dependency; the engine node is a contract boundary, not a Codex dependency.
 
